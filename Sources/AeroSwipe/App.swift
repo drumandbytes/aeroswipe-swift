@@ -9,11 +9,14 @@ var app: App!
 /// processes live on `q`. A swipe uses the cached workspace list when AeroSpace's event stream is live and
 /// nothing has invalidated it; otherwise it asks once, synchronously.
 final class App {
+    /// Posted after each swipe (main thread), with its peak `speed` and whether it was `fast`.
+    static let didSwipe = Notification.Name("dev.drumandbytes.aeroswipe.did-swipe")
     let aerospace: String
     let options: Options
     // Also keeps work off the tap callback: a slow callback gets the tap disabled.
     let q = DispatchQueue(label: "swipe")
     var cache = ListCache() // q
+    var extrasOn = false // q: also cache the non-empty list and the focused workspace (the empty setting needs them)
     var live = false // q: the subscribe child is connected, so we'd hear about changes
     var child: Process? // q
     var pending: DispatchWorkItem? // q
@@ -59,7 +62,15 @@ final class App {
 
     func refresh() {
         let r = run(["list-workspaces", "--monitor", "focused"])
-        if r.ok && !r.out.isEmpty { cache.set(r.out) } else { cache.invalidate() }
+        guard r.ok && !r.out.isEmpty else { cache.invalidate(); return }
+        guard extrasOn else { cache.set(r.out); return }
+        let ne = run(["list-workspaces", "--monitor", "focused", "--empty", "no"]) // no output = none have windows
+        let f = run(["list-workspaces", "--focused"])
+        if ne.ok && f.ok && !f.out.isEmpty {
+            cache.set(r.out, nonEmpty: Aerospace.names(ne.out), focused: Aerospace.names(f.out).first)
+        } else {
+            cache.set(r.out)
+        }
     }
 
     func scheduleRefresh() { // prefetch after a burst of events, so the next swipe is a cache hit
@@ -91,10 +102,19 @@ final class App {
         }
     }
 
-    func switchWorkspace(_ dir: Int, _ s: Settings) {
+    func switchWorkspace(_ dir: Int, _ s: Settings, fast: Bool) {
+        let skip = s.empty == .skip || (s.empty == .fast && fast)
         q.async { [self] in
-            if !live || !cache.valid() { refresh() }
+            extrasOn = s.empty != .include
+            if !live || !cache.valid() || (skip && !cache.hasExtras) { refresh() }
             guard let list = cache.list else { return }
+            if skip {
+                guard let ne = cache.nonEmpty, let cur = cache.focused else { log("can't tell which workspaces have windows"); return }
+                guard let to = Aerospace.target(all: Aerospace.names(list), nonEmpty: ne, current: cur, direction: dir, invert: s.invert, wrap: s.wrap) else { return }
+                if options.debug { log("swipe \(dir > 0 ? "right" : "left"): skip to \(to) from \(cur), with windows: [\(ne.joined(separator: " "))]") }
+                _ = run(["workspace", to])
+                return
+            }
             let args = Aerospace.switchArgs(direction: dir, invert: s.invert, wrap: s.wrap)
             if options.debug { log("swipe \(dir > 0 ? "right" : "left"): \(args.last ?? "") in [\(String(decoding: list, as: UTF8.self).replacingOccurrences(of: "\n", with: " "))]") }
             _ = run(args, input: list)
@@ -116,8 +136,13 @@ final class App {
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
                     let pts = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
                         .map(\.normalizedPosition)
-                    app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick)
-                    if let dir = app.swipe.feed(pts, at: ns.timestamp) { app.switchWorkspace(dir, s) }
+                    app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed)
+                    if let dir = app.swipe.feed(pts, at: ns.timestamp) {
+                        let peak = app.swipe.peak
+                        let fast = peak >= s.fastSpeed
+                        app.switchWorkspace(dir, s, fast: fast)
+                        NotificationCenter.default.post(name: App.didSwipe, object: nil, userInfo: ["speed": Double(peak), "fast": fast])
+                    }
                 }
                 return Unmanaged.passUnretained(event)
             }, userInfo: nil)
@@ -160,6 +185,8 @@ final class App {
 
     func reloadSettings() {
         settings = Settings(read: Store.read, overrides: options.overrides)
+        let want = settings.empty != .include
+        q.async { [self] in extrasOn = want }
         statusBar?.refresh()
     }
 
