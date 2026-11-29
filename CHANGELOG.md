@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/drumandbytes/aeroswipe-swift/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+
+### Features
+
+* keep swiping to go further ([20d4c0f](https://github.com/drumandbytes/aeroswipe-swift/commit/20d4c0f63a07edfd33948a04a3185eea50bce1cb))
+
 ## [0.2.0](https://github.com/drumandbytes/aeroswipe-swift/compare/v0.1.0...v0.2.0) (2026-11-29)
 
 
