@@ -12,13 +12,15 @@ final class SettingsModel: ObservableObject {
     @Published var loginError: String?
     @Published var confirmReset = false // in the model, not @State: that macro needs Xcode's SwiftUI plugin
     @Published var iconStyle = SystemIconStyle.current
-    @Published var lastSpeed: Double? // of the latest swipe, to calibrate the skip speed against
+    @Published var calibrating = false // the next swipe sets the fast-swipe speed
     private unowned let app: App
 
     init(app: App) {
         self.app = app
         NotificationCenter.default.addObserver(forName: App.didSwipe, object: nil, queue: .main) { [weak self] n in
-            self?.lastSpeed = n.userInfo?["speed"] as? Double
+            guard let self, calibrating, let v = n.userInfo?["speed"] as? Double else { return }
+            calibrating = false
+            update(.skipSpeed) { $0.skipSpeed = min(max(CGFloat(v), Settings.skipSpeedRange.lowerBound), Settings.skipSpeedRange.upperBound) }
         }
         refresh()
     }
@@ -57,10 +59,6 @@ struct SettingsView: View {
 
     private var travel: Binding<Double> {
         Binding(get: { Double(model.settings.travel) }, set: { v in model.update(.travel) { $0.travel = CGFloat(v) } })
-    }
-
-    private var skipSpeed: Binding<Double> {
-        Binding(get: { Double(model.settings.skipSpeed) }, set: { v in model.update(.skipSpeed) { $0.skipSpeed = CGFloat(v) } })
     }
 
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -129,15 +127,6 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
     }
 
-    /// Speeds are shown as the time to cross the whole trackpad: shorter means faster.
-    private var speedHint: String {
-        let limit = Double(model.settings.skipSpeed)
-        guard let v = model.lastSpeed else {
-            return "Swipe once, as fast as you want a fast swipe to be: the time it took shows here, and you can use it as the limit."
-        }
-        return String(format: "Your last swipe would cross the pad in %.2f s. %@", 1 / v, v >= limit ? "That skips empty workspaces." : "That stops at every workspace.")
-    }
-
     private var workspaces: some View {
         Form {
             lockedNote
@@ -156,24 +145,13 @@ struct SettingsView: View {
                 .disabled(model.locked.contains(.empty))
                 if model.settings.empty == .fast {
                     LabeledContent {
-                        HStack {
-                            Slider(value: skipSpeed, in: Double(Settings.skipSpeedRange.lowerBound)...Double(Settings.skipSpeedRange.upperBound))
-                                .frame(width: 140)
-                            Text(String(format: "%.2f s", 1 / Double(model.settings.skipSpeed)))
-                                .monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
-                        }
-                    } label: { Tile("A fast swipe crosses the pad in under", "gauge.with.dots.needle.67percent", .red) }
+                        Button(model.calibrating ? "Swipe now…" : "Set by swiping") { model.calibrating.toggle() }
+                    } label: { Tile("What counts as fast", "gauge.with.dots.needle.67percent", .red) }
                     .disabled(model.locked.contains(.skipSpeed))
-                    if let v = model.lastSpeed {
-                        Button("Use my last swipe (\(String(format: "%.2f", 1 / v)) s)") {
-                            model.update(.skipSpeed) { $0.skipSpeed = min(max(CGFloat(v), Settings.skipSpeedRange.lowerBound), Settings.skipSpeedRange.upperBound) }
-                        }
-                        .disabled(model.locked.contains(.skipSpeed))
-                    }
                 }
             } footer: {
                 if model.settings.empty == .fast {
-                    Text(speedHint)
+                    Text(model.calibrating ? "Swipe as fast as you want a fast swipe to be." : "Slower swipes stop at every workspace. Swipes at least as fast as the one you set skip empty ones.")
                 }
             }
         }
