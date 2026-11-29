@@ -129,10 +129,13 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
     }
 
+    /// Speeds are shown as the time to cross the whole trackpad: shorter means faster.
     private var speedHint: String {
         let limit = Double(model.settings.skipSpeed)
-        guard let v = model.lastSpeed else { return "Higher needs a quicker flick. Swipe once and your speed shows here." }
-        return String(format: "Your last swipe: %.1f. %@", v, v >= limit ? "That skips empty workspaces." : "That stops at every workspace.")
+        guard let v = model.lastSpeed else {
+            return "Swipe once, as fast as you want a fast swipe to be: the time it took shows here, and you can use it as the limit."
+        }
+        return String(format: "Your last swipe would cross the pad in %.2f s. %@", 1 / v, v >= limit ? "That skips empty workspaces." : "That stops at every workspace.")
     }
 
     private var workspaces: some View {
@@ -156,11 +159,17 @@ struct SettingsView: View {
                         HStack {
                             Slider(value: skipSpeed, in: Double(Settings.skipSpeedRange.lowerBound)...Double(Settings.skipSpeedRange.upperBound))
                                 .frame(width: 140)
-                            Text(String(format: "%.1f", model.settings.skipSpeed))
-                                .monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                            Text(String(format: "%.2f s", 1 / Double(model.settings.skipSpeed)))
+                                .monospacedDigit().foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
                         }
-                    } label: { Tile("Skip when swiping faster than", "gauge.with.dots.needle.67percent", .red) }
+                    } label: { Tile("A fast swipe crosses the pad in under", "gauge.with.dots.needle.67percent", .red) }
                     .disabled(model.locked.contains(.skipSpeed))
+                    if let v = model.lastSpeed {
+                        Button("Use my last swipe (\(String(format: "%.2f", 1 / v)) s)") {
+                            model.update(.skipSpeed) { $0.skipSpeed = min(max(CGFloat(v), Settings.skipSpeedRange.lowerBound), Settings.skipSpeedRange.upperBound) }
+                        }
+                        .disabled(model.locked.contains(.skipSpeed))
+                    }
                 }
             } footer: {
                 if model.settings.empty == .fast {
