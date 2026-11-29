@@ -1,0 +1,213 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import AeroSwipe
+
+private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
+    Array(repeating: CGPoint(x: x, y: y), count: n)
+}
+
+@Suite struct SwipeTests {
+    @Test func rightSwipeFiresOnceUntilFingersLift() {
+        var s = Swipe()
+        #expect(s.feed(pts(0.5)) == nil)
+        #expect(s.feed(pts(0.55)) == nil) // below the travel threshold
+        #expect(s.feed(pts(0.7)) == 1)
+        #expect(s.feed(pts(0.9)) == nil) // once per touch
+        #expect(s.feed([]) == nil) // lift resets
+        #expect(s.feed(pts(0.5)) == nil)
+        #expect(s.feed(pts(0.3)) == -1)
+    }
+
+    @Test func verticalMovementDoesNotFire() {
+        var s = Swipe()
+        #expect(s.feed(pts(0.5, 0.5)) == nil)
+        #expect(s.feed(pts(0.55, 0.9)) == nil)
+    }
+
+    @Test func aCountThatFlickersAfterFiringDoesNotFireAgain() {
+        var s = Swipe()
+        #expect(s.feed(pts(0.5)) == nil)
+        #expect(s.feed(pts(0.7)) == 1)
+        #expect(s.feed(pts(0.7, n: 4)) == nil) // a fourth contact appears...
+        #expect(s.feed(pts(0.7)) == nil) // ...and goes: the start is new, nothing fires yet
+        #expect(s.feed(pts(0.95)) == nil) // far enough, but still the same touch
+        #expect(s.feed([]) == nil) // everything lifts: re-armed
+        #expect(s.feed(pts(0.5)) == nil)
+        #expect(s.feed(pts(0.7)) == 1)
+    }
+
+    @Test func otherFingerCountsAreIgnoredAndRestartTheSwipe() {
+        var s = Swipe()
+        #expect(s.feed(pts(0.5)) == nil)
+        #expect(s.feed(pts(0.5, n: 2)) == nil) // a finger lifted: reset
+        #expect(s.feed(pts(0.9)) == nil) // new start here, no jump from 0.5
+        #expect(s.feed(pts(0.5)) == -1)
+    }
+
+    @Test func aFastSwipeReactsAfterAShorterDistance() {
+        // 0.07 of the width in 40 ms is 1.75 widths/s: a flick, so half of the 0.12 distance is enough
+        var s = Swipe()
+        #expect(s.feed(pts(0.50), at: 0.00) == nil)
+        #expect(s.feed(pts(0.54), at: 0.02) == nil)
+        #expect(s.feed(pts(0.57), at: 0.04) == 1)
+        // the same distance slowly (0.07 over 0.7 s) is not enough
+        var slow = Swipe()
+        #expect(slow.feed(pts(0.50), at: 0.0) == nil)
+        for i in 1...7 { #expect(slow.feed(pts(0.50 + 0.01 * CGFloat(i)), at: 0.1 * Double(i)) == nil) }
+    }
+
+    @Test func flickCanBeTurnedOffAndNeverReactsToTinyMoves() {
+        var off = Swipe(fingers: 3, travel: 0.12, flick: false)
+        #expect(off.feed(pts(0.50), at: 0.00) == nil)
+        #expect(off.feed(pts(0.57), at: 0.04) == nil) // fast, but flick is off
+        var tiny = Swipe(fingers: 3, travel: 0.04, flick: true)
+        #expect(tiny.feed(pts(0.50), at: 0.00) == nil)
+        #expect(tiny.feed(pts(0.515), at: 0.005) == nil) // very fast, 0.015 < the 0.03 floor
+    }
+
+    @Test func aFlickMustGoTheWayTheFingersMove() {
+        var s = Swipe()
+        #expect(s.feed(pts(0.50), at: 0.00) == nil)
+        #expect(s.feed(pts(0.58), at: 0.04) == 1) // fast right...
+        var back = Swipe()
+        #expect(back.feed(pts(0.50), at: 0.00) == nil)
+        #expect(back.feed(pts(0.47), at: 0.02) == nil) // a quick jitter left, 0.03: at the floor but not past it
+        #expect(back.feed(pts(0.52), at: 0.30) == nil) // now slow and to the right of the start: no flick credit
+    }
+
+    @Test func fingerCountAndTravelAreConfigurable() {
+        var s = Swipe(fingers: 4, travel: 0.3)
+        #expect(s.feed(pts(0.5, n: 3)) == nil)
+        #expect(s.feed(pts(0.5, n: 4)) == nil)
+        #expect(s.feed(pts(0.7, n: 4)) == nil) // 0.2 < 0.3
+        #expect(s.feed(pts(0.85, n: 4)) == 1)
+    }
+}
+
+@Suite struct ListCacheTests {
+    @Test func validityFollowsSetInvalidateAndAge() {
+        var c = ListCache()
+        #expect(!c.valid())
+        let t0 = Date()
+        c.set(Data("1\n2".utf8), now: t0)
+        #expect(c.valid(now: t0.addingTimeInterval(ListCache.maxAge - 1)))
+        #expect(!c.valid(now: t0.addingTimeInterval(ListCache.maxAge + 1)))
+        c.invalidate()
+        #expect(!c.valid(now: t0))
+        #expect(c.list == nil)
+    }
+}
+
+@Suite struct OptionsTests {
+    @Test func defaultsRunWithoutOverrides() throws {
+        #expect(try Options.parse([]) == Options())
+    }
+
+    @Test func flagsBecomeOverrides() throws {
+        let o = try Options.parse(["--fingers", "4", "--travel", "0.2", "--invert", "--wrap", "--debug", "--aerospace", "/x/aerospace"])
+        #expect(o.overrides == [.fingers: "4", .travel: "0.2", .invert: "true", .wrap: "true"])
+        #expect(o.debug)
+        #expect(o.aerospace == "/x/aerospace")
+        #expect(o.command == .run)
+    }
+
+    @Test func everySettingTakesAFlagForm() throws {
+        #expect(try Options.parse(["--no-flick"]).overrides == [.flick: "false"])
+        #expect(try Options.parse(["--flick"]).overrides == [.flick: "true"])
+        #expect(try Options.parse(["--enabled=false", "--icon=false", "--travel=0.3"]).overrides
+            == [.enabled: "false", .icon: "false", .travel: "0.3"])
+    }
+
+    @Test func subcommands() throws {
+        #expect(try Options.parse(["login"]).command == .login(nil))
+        #expect(try Options.parse(["login", "on"]).command == .login(true))
+        #expect(try Options.parse(["login", "off"]).command == .login(false))
+        #expect(try Options.parse(["settings"]).command == .show)
+        #expect(try Options.parse(["reset"]).command == .reset)
+        #expect(try Options.parse(["set", "fingers", "4"]).command == .set(.fingers, "4"))
+        #expect(try Options.parse(["set", "enabled", "false"]).command == .set(.enabled, "false"))
+    }
+
+    @Test(arguments: [["--fingers", "9"], ["--fingers"], ["--travel", "0"], ["--travel", "2"], ["--nope"],
+                      ["set"], ["set", "speed", "1"], ["set", "fingers"], ["set", "fingers", "1"], ["set", "wrap", "maybe"],
+                      ["login", "maybe"], ["--icon=maybe"], ["--speed=1"], ["--fingers=9"], ["--travel="]])
+    func badInputIsRejected(args: [String]) {
+        #expect(throws: Options.Invalid.self) { try Options.parse(args) }
+    }
+}
+
+@Suite struct SettingsTests {
+    private func read(_ values: [String: Any]) -> (String) -> Any? { { values[$0] } }
+
+    @Test func nothingStoredGivesTheDefaults() {
+        #expect(Settings(read: { _ in nil }) == Settings())
+    }
+
+    @Test func storedValuesAreUsedAndBadOnesFallBack() {
+        let s = Settings(read: read(["fingers": 4, "travel": 0.2, "invert": true, "wrap": true, "enabled": false, "flick": false, "icon": false]))
+        #expect(s.fingers == 4 && s.invert && s.wrap && !s.enabled && !s.flick && !s.icon)
+        #expect(abs(s.travel - 0.2) < 1e-9)
+        let bad = Settings(read: read(["fingers": 9, "travel": 5.0, "invert": "yes"]))
+        #expect(bad.fingers == 3) // out of range: the default
+        #expect(bad.travel == Settings.travelRange.upperBound) // clamped
+        #expect(!bad.invert) // wrong type: the default
+        #expect(Settings(read: read(["travel": 0.001])).travel == Settings.travelRange.lowerBound)
+    }
+
+    @Test func stringsFromAnUntypedDefaultsWriteAreAccepted() {
+        let s = Settings(read: read(["fingers": "4", "travel": "0.2", "wrap": "true", "icon": "nope"]))
+        #expect(s.fingers == 4 && s.wrap)
+        #expect(abs(s.travel - 0.2) < 1e-9)
+        #expect(s.icon) // a string that isn't a valid value changes nothing
+    }
+
+    @Test func overridesWinOverStoredValues() {
+        let s = Settings(read: read(["fingers": 4, "wrap": true]), overrides: [.fingers: "5"])
+        #expect(s.fingers == 5)
+        #expect(s.wrap) // not overridden: stays as stored
+    }
+
+    @Test func applyValidatesAndRoundTripsThroughText() throws {
+        var s = Settings()
+        try s.apply(.fingers, "4")
+        try s.apply(.travel, "0.25")
+        try s.apply(.wrap, "true")
+        #expect(s.fingers == 4 && s.wrap)
+        try s.apply(.flick, "false")
+        try s.apply(.icon, "false")
+        #expect(!s.flick && !s.icon)
+        #expect(s.text(.fingers) == "4" && s.text(.travel) == "0.25" && s.text(.wrap) == "true")
+        #expect(throws: Settings.Invalid.self) { try s.apply(.fingers, "x") }
+        #expect(throws: Settings.Invalid.self) { try s.apply(.travel, "1") }
+        #expect(throws: Settings.Invalid.self) { try s.apply(.enabled, "1") }
+        #expect(s.fingers == 4) // a rejected value changes nothing
+    }
+
+    @Test func storedValuesReadBackAsTheSameSettings() {
+        var s = Settings()
+        s.fingers = 5; s.travel = 0.3; s.invert = true; s.wrap = true; s.enabled = false; s.flick = false; s.icon = false
+        let values = Dictionary(uniqueKeysWithValues: Settings.Key.allCases.map { ($0.rawValue, s.stored($0)) })
+        #expect(Settings(read: read(values)) == s)
+    }
+}
+
+@Suite struct AerospaceTests {
+    @Test func swipeRightIsNextUnlessInverted() {
+        #expect(Aerospace.switchArgs(direction: 1, invert: false, wrap: false) == ["workspace", "--stdin", "next"])
+        #expect(Aerospace.switchArgs(direction: -1, invert: false, wrap: false).last == "prev")
+        #expect(Aerospace.switchArgs(direction: 1, invert: true, wrap: false).last == "prev")
+        #expect(Aerospace.switchArgs(direction: -1, invert: true, wrap: false).last == "next")
+    }
+
+    @Test func wrapAddsTheWrapAroundFlag() {
+        #expect(Aerospace.switchArgs(direction: 1, invert: false, wrap: true) == ["workspace", "--stdin", "--wrap-around", "next"])
+    }
+
+    @Test func locatePrefersTheOverrideAndOtherwiseTheFirstInstalled() {
+        #expect(Aerospace.locate(override: "/o/aerospace", isExecutable: { _ in true }) == "/o/aerospace")
+        #expect(Aerospace.locate(override: "/o/aerospace", isExecutable: { $0 != "/o/aerospace" }) == nil)
+        #expect(Aerospace.locate(override: nil, isExecutable: { $0 == "/usr/local/bin/aerospace" }) == "/usr/local/bin/aerospace")
+        #expect(Aerospace.locate(override: nil, isExecutable: { _ in false }) == nil)
+    }
+}

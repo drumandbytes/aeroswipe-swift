@@ -1,0 +1,122 @@
+import CoreGraphics
+import Foundation
+import ServiceManagement
+
+/// What the user tunes. Stored in the app's preferences (`dev.drumandbytes.aeroswipe`), so the settings window,
+/// the `aeroswipe set` command and `defaults write` all edit the same values:
+///
+///   aeroswipe set fingers 4
+///   defaults write dev.drumandbytes.aeroswipe travel -float 0.2
+struct Settings: Equatable {
+    static let fingerRange = 2...5
+    static let travelRange: ClosedRange<CGFloat> = 0.04...0.40
+
+    enum Key: String, CaseIterable {
+        case fingers, travel, flick, invert, wrap, enabled, icon
+    }
+
+    struct Invalid: Error, Equatable { let message: String }
+
+    var fingers = 3
+    var travel: CGFloat = 0.12
+    var flick = true // a fast swipe reacts after a shorter distance
+    var invert = false // swipe right = previous instead of next
+    var wrap = false
+    var enabled = true
+    var icon = true
+
+    init() {}
+
+    /// `read` gives the stored value of a key. Out-of-range or mistyped values (a hand-written `defaults write`) fall back
+    /// to the default or the nearest limit. `overrides` (command-line flags) win over what is stored.
+    init(read: (String) -> Any?, overrides: [Key: String] = [:]) {
+        if let f = read("fingers") as? Int, Self.fingerRange.contains(f) { fingers = f }
+        if let t = read("travel") as? Double {
+            travel = min(max(CGFloat(t), Self.travelRange.lowerBound), Self.travelRange.upperBound)
+        }
+        if let v = read("flick") as? Bool { flick = v }
+        if let v = read("invert") as? Bool { invert = v }
+        if let v = read("wrap") as? Bool { wrap = v }
+        if let v = read("enabled") as? Bool { enabled = v }
+        if let v = read("icon") as? Bool { icon = v }
+        // `defaults write … fingers 4` without -int stores a string
+        for key in Key.allCases { if let text = read(key.rawValue) as? String { try? apply(key, text) } }
+        for (key, text) in overrides { try? apply(key, text) }
+    }
+
+    /// Sets one key from text, the way the command line and `aeroswipe set` give it.
+    mutating func apply(_ key: Key, _ text: String) throws {
+        switch key {
+        case .fingers:
+            guard let n = Int(text), Self.fingerRange.contains(n) else {
+                throw Invalid(message: "fingers takes \(Self.fingerRange.lowerBound) to \(Self.fingerRange.upperBound)")
+            }
+            fingers = n
+        case .travel:
+            guard let t = Double(text), Self.travelRange.contains(CGFloat(t)) else {
+                throw Invalid(message: "travel takes \(Self.travelRange.lowerBound) to \(Self.travelRange.upperBound) (a share of the trackpad width)")
+            }
+            travel = CGFloat(t)
+        case .flick, .invert, .wrap, .enabled, .icon:
+            guard let b = Bool(text) else { throw Invalid(message: "\(key.rawValue) takes true or false") }
+            switch key {
+            case .flick: flick = b
+            case .invert: invert = b
+            case .wrap: wrap = b
+            case .icon: icon = b
+            default: enabled = b
+            }
+        }
+    }
+
+    func stored(_ key: Key) -> Any {
+        switch key {
+        case .fingers: return fingers
+        case .travel: return Double(travel)
+        case .flick: return flick
+        case .invert: return invert
+        case .wrap: return wrap
+        case .enabled: return enabled
+        case .icon: return icon
+        }
+    }
+
+    func text(_ key: Key) -> String {
+        key == .travel ? String(format: "%g", Double(travel)) : "\(stored(key))"
+    }
+}
+
+enum Store {
+    static let id = "dev.drumandbytes.aeroswipe" as CFString
+    static let changed = Notification.Name("dev.drumandbytes.aeroswipe.settings-changed")
+    static let showSettings = Notification.Name("dev.drumandbytes.aeroswipe.show-settings")
+
+    static func read(_ key: String) -> Any? { CFPreferencesCopyAppValue(key as CFString, id) }
+
+    static func write(_ key: String, _ value: Any?) {
+        CFPreferencesSetAppValue(key as CFString, value as CFPropertyList?, id)
+        CFPreferencesAppSynchronize(id)
+    }
+
+    /// Tells a running AeroSwipe to re-read, so `aeroswipe set` takes effect at once.
+    static func announce(_ name: Notification.Name = changed) {
+        DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+}
+
+/// Launch at login, kept by macOS itself (not in the preferences).
+enum LoginItem {
+    static var status: SMAppService.Status { SMAppService.mainApp.status }
+
+    static func set(_ on: Bool) throws {
+        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    }
+
+    static var text: String {
+        switch status {
+        case .enabled: return "on"
+        case .requiresApproval: return "needs approval in System Settings > General > Login Items"
+        default: return "off"
+        }
+    }
+}

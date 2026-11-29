@@ -1,0 +1,154 @@
+import CoreGraphics
+import Foundation
+
+/// Command line: run the app (flags override the settings for this run) or manage the stored settings.
+struct Options: Equatable {
+    enum Command: Equatable {
+        case run
+        case show
+        case set(Settings.Key, String)
+        case reset
+        case login(Bool?) // nil = just show
+    }
+
+    var command = Command.run
+    var overrides: [Settings.Key: String] = [:] // flags win over the stored settings for this run
+    var aerospace: String?
+    var debug = false
+    var help = false
+    var version = false
+
+    struct Invalid: Error, Equatable { let message: String }
+
+    static func parse(_ args: [String]) throws -> Options {
+        var o = Options()
+        var it = args.makeIterator()
+        func value(_ flag: String) throws -> String {
+            guard let v = it.next() else { throw Invalid(message: "\(flag) needs a value") }
+            return v
+        }
+        func override(_ key: Settings.Key, _ text: String) throws {
+            var scratch = Settings()
+            do { try scratch.apply(key, text) } catch let e as Settings.Invalid { throw Invalid(message: "--\(key.rawValue): \(e.message)") }
+            o.overrides[key] = text
+        }
+        while let a = it.next() {
+            switch a {
+            case "--fingers": try override(.fingers, try value(a))
+            case "--travel": try override(.travel, try value(a))
+            case "--invert": try override(.invert, "true")
+            case "--wrap": try override(.wrap, "true")
+            case "--flick": try override(.flick, "true")
+            case "--no-flick": try override(.flick, "false")
+            case "--aerospace": o.aerospace = try value(a)
+            case "--debug": o.debug = true
+            case "--help", "-h": o.help = true
+            case "--version": o.version = true
+            case "login":
+                switch it.next() {
+                case nil: o.command = .login(nil)
+                case "on": o.command = .login(true)
+                case "off": o.command = .login(false)
+                default: throw Invalid(message: "login takes on or off")
+                }
+            case "settings": o.command = .show
+            case "reset": o.command = .reset
+            case "set":
+                guard let name = it.next(), let key = Settings.Key(rawValue: name) else {
+                    throw Invalid(message: "set takes a key (\(Settings.Key.allCases.map(\.rawValue).joined(separator: ", "))) and a value")
+                }
+                let text = try value("set \(name)")
+                var scratch = Settings()
+                do { try scratch.apply(key, text) } catch let e as Settings.Invalid { throw Invalid(message: e.message) }
+                o.command = .set(key, text)
+            default:
+                // --key=value for any setting
+                let parts = a.dropFirst(2).split(separator: "=", maxSplits: 1).map(String.init)
+                guard a.hasPrefix("--"), parts.count == 2, let key = Settings.Key(rawValue: parts[0]) else {
+                    throw Invalid(message: "unknown option \(a)")
+                }
+                try override(key, parts[1])
+            }
+        }
+        return o
+    }
+}
+
+/// Fed the positions of the non-resting touches on every gesture event. Returns +1 / -1 once per swipe (fingers
+/// moved right / left), then nothing until all fingers have lifted.
+struct Swipe {
+    /// A swipe faster than this (trackpad widths per second) is a flick and needs only `flickTravel` of the
+    /// distance. First guesses, not measured on a real trackpad: tune them there.
+    static let flickSpeed: CGFloat = 1.0
+    static let flickTravel: CGFloat = 0.5
+    static let flickFloor: CGFloat = 0.03 // never react to less than this
+
+    private(set) var fingers: Int
+    private(set) var travel: CGFloat
+    private(set) var flick: Bool
+    private var start: CGPoint?
+    private var last: (x: CGFloat, t: TimeInterval)?
+    private var speed: CGFloat = 0 // smoothed, signed
+    private var fired = false
+
+    init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true) {
+        self.fingers = fingers
+        self.travel = travel
+        self.flick = flick
+    }
+
+    /// Applies new settings between events. A different finger count restarts the travel measurement.
+    mutating func configure(fingers: Int, travel: CGFloat, flick: Bool) {
+        if fingers != self.fingers { start = nil }
+        self.fingers = fingers
+        self.travel = travel
+        self.flick = flick
+    }
+
+    mutating func feed(_ pts: [CGPoint], at time: TimeInterval = 0) -> Int? {
+        // A finger count that flickers mid-swipe (a thumb brushing the pad) must not fire a second time:
+        // only all fingers lifting re-arms. Another count just restarts the travel measurement.
+        guard pts.count == fingers else {
+            start = nil
+            last = nil
+            if pts.isEmpty { fired = false }
+            return nil
+        }
+        let c = CGPoint(x: pts.map(\.x).reduce(0, +) / CGFloat(fingers),
+                        y: pts.map(\.y).reduce(0, +) / CGFloat(fingers))
+        defer { last = (c.x, time) }
+        guard let s = start else { start = c; speed = 0; return nil }
+        if let l = last, time > l.t { speed = 0.35 * speed + 0.65 * (c.x - l.x) / CGFloat(time - l.t) }
+        let dx = c.x - s.x, dy = c.y - s.y
+        let isFlick = flick && abs(speed) >= Self.flickSpeed && (speed > 0) == (dx > 0)
+        let need = isFlick ? max(travel * Self.flickTravel, Self.flickFloor) : travel
+        guard !fired, abs(dx) >= need, abs(dx) > abs(dy) else { return nil }
+        fired = true
+        return dx > 0 ? 1 : -1
+    }
+}
+
+/// The focused monitor's workspace names exactly as AeroSpace printed them (fed back via --stdin).
+struct ListCache {
+    var list: Data?
+    private var at = Date.distantPast
+    static let maxAge: TimeInterval = 60 // safety net for changes no event announces
+
+    mutating func set(_ d: Data, now: Date = Date()) { list = d; at = now }
+    mutating func invalidate() { list = nil }
+    func valid(now: Date = Date()) -> Bool { list != nil && now.timeIntervalSince(at) < Self.maxAge }
+}
+
+enum Aerospace {
+    static let candidates = ["/opt/homebrew/bin/aerospace", "/usr/local/bin/aerospace"]
+
+    static func locate(override: String?, isExecutable: (String) -> Bool = FileManager.default.isExecutableFile) -> String? {
+        (override.map { [$0] } ?? candidates).first(where: isExecutable)
+    }
+
+    /// `workspace next|prev` with the focused monitor's list on stdin. AeroSpace 0.20+ wants `--stdin` spelled out.
+    /// Fingers moving right (direction > 0) go to the next workspace, unless inverted.
+    static func switchArgs(direction: Int, invert: Bool, wrap: Bool) -> [String] {
+        ["workspace", "--stdin"] + (wrap ? ["--wrap-around"] : []) + [(direction > 0) != invert ? "next" : "prev"]
+    }
+}
