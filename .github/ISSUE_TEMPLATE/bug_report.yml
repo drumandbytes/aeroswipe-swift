@@ -1,0 +1,35 @@
+name: Bug report
+description: a swipe does nothing, goes the wrong way, or switches the wrong workspaces
+labels: [bug]
+body:
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "27.2.1"
+    validations:
+      required: true
+  - type: input
+    id: aerospace
+    attributes:
+      label: AeroSpace version
+      description: Output of `aerospace --version`
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Monitors and workspaces
+      description: How many monitors, and whether you use `workspace-to-monitor-force-assignment`
+  - type: input
+    id: run
+    attributes:
+      label: Started from
+      description: Login item, launch agent (with which options), AeroSpace's startup command...
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: What you swiped, what you expected, and anything the program logged to stderr
+    validations:
+      required: true

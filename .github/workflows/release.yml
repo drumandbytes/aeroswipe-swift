@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true  # this workflow pushes with the checkout's credentials
+
+      - name: Build and sign
+        run: scripts/build-app.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Zip app
+        id: zip
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cd build
+          zip -ry "AeroSwipe-${VERSION}.zip" AeroSwipe.app
+          echo "sha256=$(shasum -a 256 "AeroSwipe-${VERSION}.zip" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" "build/AeroSwipe-${GITHUB_REF_NAME#v}.zip"
+
+      # dnb-robot, scoped to this repo and homebrew-tap; GITHUB_TOKEN can't
+      # write to another repo.
+      - uses: actions/create-github-app-token@v3
+        id: app_token
+        with:
+          client-id: ${{ secrets.DNB_ROBOT_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          owner: drumandbytes
+          repositories: aeroswipe-swift,homebrew-tap
+
+      - name: Update cask in homebrew-tap
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          SHA="${{ steps.zip.outputs.sha256 }}"
+
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/drumandbytes/homebrew-tap.git" /tmp/homebrew-tap
+          cd /tmp/homebrew-tap
+
+          CASK_FILE="Casks/aeroswipe.rb"
+          sed -i '' -E "s/(version \")[^\"]+(\")/\1${VERSION}\2/" "$CASK_FILE"
+          sed -i '' -E "s/(sha256 \")[^\"]+(\")/\1${SHA}\2/" "$CASK_FILE"
+
+          git config user.name "dnb-robot[bot]"
+          git config user.email "4773076+dnb-robot[bot]@users.noreply.github.com"
+          git add "$CASK_FILE"
+          git commit -m "chore(cask): bump aeroswipe to ${VERSION}"
+          git push
