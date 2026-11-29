@@ -4,7 +4,7 @@ let usage = """
     usage: aeroswipe [options]            run in the menu bar
            aeroswipe settings             show the stored settings
            aeroswipe set <key> <value>    change one; a running app follows at once
-                                          keys: fingers, travel, flick, invert, wrap, enabled, icon, empty, skipSpeed
+                                          keys: fingers, travel, flick, invert, wrap, enabled, icon, empty, fastSpeed
            aeroswipe reset                forget all stored settings
            aeroswipe login [on|off]       launch at login: show or change
     options (for this run; they win over the stored settings and grey out that control):
@@ -12,8 +12,8 @@ let usage = """
       --travel F         how far they must move, a share of the trackpad width, 0.04 to 0.4 (default 0.12)
       --flick / --no-flick  a fast swipe reacts after a shorter distance (default on)
       --invert           swipe right = previous workspace (default: right = next)
-      --empty MODE       include (default), skip, or fast: skip empty workspaces only on a swipe faster than --skip-speed
-      --skip-speed F     trackpad widths per second, 1 to 6 (default 2.5)
+      --fast-speed F     what counts as a fast swipe, in trackpad widths per second, 0.5 to 6 (default 1)
+      --empty MODE       include (default), skip, or fast: skip empty workspaces, or only on a fast swipe
       --wrap             wrap around at the first/last workspace (default: stop there)
       --<key>=<value>    any setting, e.g. --enabled=false --icon=false
       --aerospace PATH   the aerospace binary (default: Homebrew's, Apple Silicon or Intel)

@@ -12,15 +12,22 @@ final class SettingsModel: ObservableObject {
     @Published var loginError: String?
     @Published var confirmReset = false // in the model, not @State: that macro needs Xcode's SwiftUI plugin
     @Published var iconStyle = SystemIconStyle.current
-    @Published var calibrating = false // the next swipe sets the fast-swipe speed
+    @Published var calibrating = false // the next swipe sets what counts as fast
+    @Published var lastFast: Bool? // whether the latest swipe counted as fast
     private unowned let app: App
 
     init(app: App) {
         self.app = app
         NotificationCenter.default.addObserver(forName: App.didSwipe, object: nil, queue: .main) { [weak self] n in
-            guard let self, calibrating, let v = n.userInfo?["speed"] as? Double else { return }
-            calibrating = false
-            update(.skipSpeed) { $0.skipSpeed = min(max(CGFloat(v), Settings.skipSpeedRange.lowerBound), Settings.skipSpeedRange.upperBound) }
+            guard let self, let v = n.userInfo?["speed"] as? Double else { return }
+            if calibrating {
+                // a little under the calibrating swipe, so the same swipe counts as fast next time
+                calibrating = false
+                update(.fastSpeed) { $0.fastSpeed = min(max(CGFloat(v * 0.85), Settings.fastSpeedRange.lowerBound), Settings.fastSpeedRange.upperBound) }
+                lastFast = true
+            } else {
+                lastFast = n.userInfo?["fast"] as? Bool
+            }
         }
         refresh()
     }
@@ -116,9 +123,23 @@ struct SettingsView: View {
                 .disabled(model.locked.contains(.travel))
                 .help("How far the fingers must move, as a share of the trackpad width. Smaller reacts sooner.")
 
-                Toggle(isOn: bind(.flick, \.flick)) { Tile("Fast swipes react sooner", "hare", .orange) }
+                Toggle(isOn: bind(.flick, \.flick)) { Tile("Fast swipes need less distance", "hare", .orange) }
                     .disabled(model.locked.contains(.flick))
-                    .help("A quick flick needs only half the distance.")
+                LabeledContent {
+                    HStack {
+                        if model.settings.fastSpeed != Settings.defaultFastSpeed {
+                            Button("Reset") { model.update(.fastSpeed) { $0.fastSpeed = Settings.defaultFastSpeed } }
+                        }
+                        Button(model.calibrating ? "Swipe now…" : "Set by swiping") { model.calibrating.toggle() }
+                    }
+                } label: { Tile("What counts as fast", "gauge.with.dots.needle.67percent", .red) }
+                .disabled(model.locked.contains(.fastSpeed))
+                if model.calibrating {
+                    Text("Swipe the way you want a fast swipe to be.").font(.footnote).foregroundStyle(.secondary)
+                } else if let fast = model.lastFast {
+                    Text(fast ? "Your last swipe counted as fast." : "Your last swipe did not count as fast.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             } footer: {
                 Text("macOS also uses three- and four-finger swipes (System Settings → Trackpad → More Gestures). Turn those off or move them, or both react.")
             }
@@ -143,16 +164,8 @@ struct SettingsView: View {
                     Text("Skip on a fast swipe").tag(Settings.EmptyMode.fast)
                 } label: { Tile("Empty workspaces", "square.dashed", .pink) }
                 .disabled(model.locked.contains(.empty))
-                if model.settings.empty == .fast {
-                    LabeledContent {
-                        Button(model.calibrating ? "Swipe now…" : "Set by swiping") { model.calibrating.toggle() }
-                    } label: { Tile("What counts as fast", "gauge.with.dots.needle.67percent", .red) }
-                    .disabled(model.locked.contains(.skipSpeed))
-                }
             } footer: {
-                if model.settings.empty == .fast {
-                    Text(model.calibrating ? "Swipe as fast as you want a fast swipe to be." : "Slower swipes stop at every workspace. Swipes at least as fast as the one you set skip empty ones.")
-                }
+                if model.settings.empty == .fast { Text("What counts as fast is set on the Gesture tab.") }
             }
         }
         .formStyle(.grouped)

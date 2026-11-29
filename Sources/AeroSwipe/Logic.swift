@@ -39,7 +39,7 @@ struct Options: Equatable {
             case "--invert": try override(.invert, "true")
             case "--wrap": try override(.wrap, "true")
             case "--empty": try override(.empty, try value(a))
-            case "--skip-speed": try override(.skipSpeed, try value(a))
+            case "--fast-speed": try override(.fastSpeed, try value(a))
             case "--flick": try override(.flick, "true")
             case "--no-flick": try override(.flick, "false")
             case "--aerospace": o.aerospace = try value(a)
@@ -79,32 +79,39 @@ struct Options: Equatable {
 /// Fed the positions of the non-resting touches on every gesture event. Returns +1 / -1 once per swipe (fingers
 /// moved right / left), then nothing until all fingers have lifted.
 struct Swipe {
-    /// A swipe faster than this (trackpad widths per second) is a flick and needs only `flickTravel` of the
-    /// distance. First guesses, not measured on a real trackpad: tune them there.
-    static let flickSpeed: CGFloat = 1.0
+    /// A fast swipe (see `fastSpeed`) needs only `flickTravel` of the distance. First guesses, not measured on a real
+    /// trackpad: tune them there.
     static let flickTravel: CGFloat = 0.5
     static let flickFloor: CGFloat = 0.03 // never react to less than this
 
     private(set) var fingers: Int
     private(set) var travel: CGFloat
     private(set) var flick: Bool
+    /// Trackpad widths per second. One definition of "fast" for both effects: the shorter distance and skipping
+    /// empty workspaces.
+    private(set) var fastSpeed: CGFloat
     private var start: CGPoint?
     private var last: (x: CGFloat, t: TimeInterval)?
-    private(set) var speed: CGFloat = 0 // smoothed, signed, trackpad widths per second; read it after a swipe fired
+    private var speed: CGFloat = 0 // smoothed, signed
+    /// Highest smoothed speed since the fingers came down. Read it after a swipe fired: a swipe is "fast" when this
+    /// reached `fastSpeed`, however early or late the swipe fired.
+    private(set) var peak: CGFloat = 0
     private var fired = false
 
-    init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true) {
+    init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true, fastSpeed: CGFloat = 1.0) {
         self.fingers = fingers
         self.travel = travel
         self.flick = flick
+        self.fastSpeed = fastSpeed
     }
 
     /// Applies new settings between events. A different finger count restarts the travel measurement.
-    mutating func configure(fingers: Int, travel: CGFloat, flick: Bool) {
+    mutating func configure(fingers: Int, travel: CGFloat, flick: Bool, fastSpeed: CGFloat = 1.0) {
         if fingers != self.fingers { start = nil }
         self.fingers = fingers
         self.travel = travel
         self.flick = flick
+        self.fastSpeed = fastSpeed
     }
 
     mutating func feed(_ pts: [CGPoint], at time: TimeInterval = 0) -> Int? {
@@ -113,16 +120,17 @@ struct Swipe {
         guard pts.count == fingers else {
             start = nil
             last = nil
+            peak = 0
             if pts.isEmpty { fired = false }
             return nil
         }
         let c = CGPoint(x: pts.map(\.x).reduce(0, +) / CGFloat(fingers),
                         y: pts.map(\.y).reduce(0, +) / CGFloat(fingers))
         defer { last = (c.x, time) }
-        guard let s = start else { start = c; speed = 0; return nil }
-        if let l = last, time > l.t { speed = 0.35 * speed + 0.65 * (c.x - l.x) / CGFloat(time - l.t) }
+        guard let s = start else { start = c; speed = 0; peak = 0; return nil }
+        if let l = last, time > l.t { speed = 0.35 * speed + 0.65 * (c.x - l.x) / CGFloat(time - l.t); peak = max(peak, abs(speed)) }
         let dx = c.x - s.x, dy = c.y - s.y
-        let isFlick = flick && abs(speed) >= Self.flickSpeed && (speed > 0) == (dx > 0)
+        let isFlick = flick && abs(speed) >= fastSpeed && (speed > 0) == (dx > 0)
         let need = isFlick ? max(travel * Self.flickTravel, Self.flickFloor) : travel
         guard !fired, abs(dx) >= need, abs(dx) > abs(dy) else { return nil }
         fired = true

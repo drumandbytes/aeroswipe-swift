@@ -9,7 +9,7 @@ var app: App!
 /// processes live on `q`. A swipe uses the cached workspace list when AeroSpace's event stream is live and
 /// nothing has invalidated it; otherwise it asks once, synchronously.
 final class App {
-    /// Posted on the main thread after each swipe, with its `speed`, so the settings window can show it.
+    /// Posted on the main thread after each swipe, with its peak `speed` and whether it was `fast`, for the settings window.
     static let didSwipe = Notification.Name("dev.drumandbytes.aeroswipe.did-swipe")
     let aerospace: String
     let options: Options
@@ -102,7 +102,7 @@ final class App {
         }
     }
 
-    /// `fast`: the swipe went faster than the `skipSpeed` setting.
+    /// `fast`: the swipe reached the `fastSpeed` setting.
     func switchWorkspace(_ dir: Int, _ s: Settings, fast: Bool) {
         let skip = s.empty == .skip || (s.empty == .fast && fast)
         q.async { [self] in
@@ -137,11 +137,12 @@ final class App {
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
                     let pts = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
                         .map(\.normalizedPosition)
-                    app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick)
+                    app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed)
                     if let dir = app.swipe.feed(pts, at: ns.timestamp) {
-                        let speed = abs(app.swipe.speed)
-                        app.switchWorkspace(dir, s, fast: speed >= s.skipSpeed)
-                        NotificationCenter.default.post(name: App.didSwipe, object: nil, userInfo: ["speed": Double(speed)])
+                        let peak = app.swipe.peak
+                        let fast = peak >= s.fastSpeed
+                        app.switchWorkspace(dir, s, fast: fast)
+                        NotificationCenter.default.post(name: App.didSwipe, object: nil, userInfo: ["speed": Double(peak), "fast": fast])
                     }
                 }
                 return Unmanaged.passUnretained(event)

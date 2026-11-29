@@ -29,7 +29,8 @@ AeroSwipe lives in the menu bar (the hand icon). The menu has only what you need
 
 | Tab | |
 | --- | - |
-| Gesture | Fingers (2 to 5). Distance: how far the fingers must move, as a share of the trackpad width (default 12%; smaller reacts sooner). Fast swipes react sooner: a quick flick needs only half the distance (on by default). Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). |
+| Gesture | Fingers (2 to 5). Distance: how far the fingers must move, as a share of the trackpad width (default 12%; smaller reacts sooner). Fast swipes need less distance: a fast swipe only has to cover half of it (on by default). What counts as fast: press "Set by swiping" and swipe the way you want a fast swipe to be; the window then tells you whether each swipe counted as fast. |
+| Workspaces | Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. |
 | General | Launch at login. Show the menu bar icon. The Input Monitoring permission, with a button that resets it and relaunches. |
 | About | Version, help, source, and the Drumandbytes project page. |
 
@@ -41,9 +42,11 @@ You can set the same things from a terminal or a script, whether the app is runn
 
 ```sh
 aeroswipe settings                 # show the stored settings
-aeroswipe set fingers 4            # fingers, travel, flick, invert, wrap, enabled, icon
+aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, invert, wrap, empty, enabled, icon
 aeroswipe set travel 0.2
 aeroswipe set wrap true
+aeroswipe set empty fast           # include, skip or fast
+aeroswipe set fastSpeed 1.5        # what counts as fast, in trackpad widths per second (0.5 to 6, default 1)
 aeroswipe login on                 # launch at login (on, off, or just show)
 aeroswipe reset                    # back to the defaults
 ```
@@ -53,12 +56,12 @@ A running AeroSwipe follows `aeroswipe set` at once. The settings are ordinary p
 Flags set things for one run. They win over the stored settings, and the matching control in the window is greyed out:
 
 ```sh
-aeroswipe [--fingers 2-5] [--travel 0.04-0.4] [--flick|--no-flick] [--invert] [--wrap] [--<key>=<value>] [--aerospace PATH] [--debug]
+aeroswipe [--fingers 2-5] [--travel 0.04-0.4] [--flick|--no-flick] [--fast-speed 0.5-6] [--empty include|skip|fast] [--invert] [--wrap] [--<key>=<value>] [--aerospace PATH] [--debug]
 ```
 
 | Flag | |
 | ---- | - |
-| `--fingers N`, `--travel F`, `--flick`, `--no-flick`, `--invert`, `--wrap` | The settings above, for this run only. |
+| `--fingers N`, `--travel F`, `--flick`, `--no-flick`, `--fast-speed F`, `--empty MODE`, `--invert`, `--wrap` | The settings above, for this run only. |
 | `--<key>=<value>` | Any setting by name, for example `--enabled=false` or `--icon=false`. |
 | `--aerospace PATH` | The `aerospace` binary. Found automatically under `/opt/homebrew/bin` and `/usr/local/bin`. |
 | `--debug` | Log every swipe and the workspace list it used (to stderr). |
@@ -93,7 +96,7 @@ The gesture logic, option parsing and cache rules have unit tests. Reading the t
 | Mission Control or a full-screen app switches too | Trackpad → More Gestures: set three-finger swipes to four fingers or off. |
 | It goes the wrong way | Settings → "Swipe right goes to the previous workspace" (or `aeroswipe set invert true`). |
 | Jumps over several workspaces at once | Run with `--debug` and open an issue with the log. One swipe should fire once, until all fingers lift. |
-| Too twitchy or too stiff | Settings → Gesture → Distance (or `aeroswipe set travel 0.2` for more movement, `0.08` for less), or turn "Fast swipes react sooner" off. |
+| Too twitchy or too stiff | Settings → Gesture → Distance (or `aeroswipe set travel 0.2` for more movement, `0.08` for less), or turn "Fast swipes need less distance" off. |
 | It switches the wrong monitor's workspaces | The focused monitor is the one with the mouse pointer or the focused window. Check `aerospace list-workspaces --monitor focused`. |
 | `aerospace` is not found | `--aerospace /path/to/aerospace`. |
 

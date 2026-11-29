@@ -22,7 +22,7 @@ A listen-only `CGEventTap` on gesture events (`NSEvent.EventType.gesture`) and `
 
 - Anything but exactly the configured number of fingers resets it. A swipe starts when the count reaches that number: the start is the average position of the fingers at that moment.
 - It fires when the average has moved at least `travel` (default 12% of the pad width) horizontally, and more horizontally than vertically.
-- A flick fires sooner. The average speed is smoothed over the events (0.35 old + 0.65 new). Above 1 pad width per second, in the direction of the movement, half the travel is enough (never less than 3% of the width). `--no-flick` or `aeroswipe set flick false` turns it off. The numbers are first guesses from reading the code and a few swipes, not measurements: if flicks fire too eagerly or never, tune `flickSpeed` and `flickTravel` in `Swipe`.
+- Fast swipes fire sooner. The average speed is smoothed over the events (0.35 old + 0.65 new). At or above `fastSpeed` (default 1 pad width per second), in the direction of the movement, half the travel is enough (never less than 3% of the width). `--no-flick` or `aeroswipe set flick false` turns that off. `fastSpeed` is the one definition of "fast": the second thing it controls is skipping empty workspaces (below). `Swipe.peak` is the highest smoothed speed since the fingers came down, so a swipe counts as fast however early or late it fired, and the settings window can say so for each swipe. "Set by swiping" stores 85% of the peak of the next swipe, so that swipe counts as fast next time. The numbers are first guesses from reading the code and a few swipes, not measurements: if fast swipes fire too eagerly or never, tune `fastSpeed` (and `flickTravel` in `Swipe`).
 - It fires once per touch: after a swipe it stays quiet until every finger has lifted, so one long swipe is one workspace, not three. A finger count that flickers mid-swipe (a thumb brushing the pad) only restarts the travel measurement; it does not re-arm. Lift and swipe again to go further.
 
 The average position is used, not each finger, so one finger lagging behind doesn't delay the swipe.
@@ -53,6 +53,10 @@ aerospace workspace --stdin next                 ←  that list on stdin (+ --wr
 ```
 
 `workspace next|prev` normally steps through all of AeroSpace's workspaces. With `--stdin` it steps through the names it reads on stdin instead, and `--wrap-around` (our `--wrap`) closes the loop. Without it, `next` at the end of the list exits with status 2 ("Reached the end of the supplied workspaces list"); that is an expected no-op and is not logged. Feeding it `list-workspaces --monitor focused` makes a swipe monitor-aware without any bookkeeping here. Empty workspaces are in that list unless you ask for `--empty no`, which is why they are not skipped. AeroSpace 0.20 made `--stdin` / `--no-stdin` mandatory for `next|prev`; older versions are not supported.
+
+### Skipping empty workspaces
+
+With `empty` set to `skip` (or `fast` and a fast swipe), `workspace next|prev` can't be used: it steps from the focused workspace through the list on stdin, and an empty focused workspace is not in a list filtered with `--empty no`. Instead the cache also holds the workspaces with windows (`list-workspaces --monitor focused --empty no`) and the focused workspace (`--focused`), fetched only while the setting needs them. `Aerospace.target` walks the full ordered list from the focused workspace in the swipe direction to the first name that has windows (wrapping only with `wrap`), and the program runs `workspace <name>`. Window events already invalidate the cache, so that list stays as fresh as the rest.
 
 Each swipe runs on a serial queue (`App.q`), not in the tap callback: a slow callback makes macOS disable the tap.
 

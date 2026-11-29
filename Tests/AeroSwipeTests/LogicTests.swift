@@ -258,28 +258,44 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         var s = Settings()
         #expect(s.empty == .include)
         try s.apply(.empty, "fast")
-        try s.apply(.skipSpeed, "3.5")
-        #expect(s.empty == .fast && s.skipSpeed == 3.5)
-        #expect(s.text(.empty) == "fast" && s.text(.skipSpeed) == "3.5")
+        try s.apply(.fastSpeed, "3.5")
+        #expect(s.empty == .fast && s.fastSpeed == 3.5)
+        #expect(s.text(.empty) == "fast" && s.text(.fastSpeed) == "3.5")
         #expect(throws: Settings.Invalid.self) { try s.apply(.empty, "sometimes") }
-        #expect(throws: Settings.Invalid.self) { try s.apply(.skipSpeed, "9") }
+        #expect(throws: Settings.Invalid.self) { try s.apply(.fastSpeed, "9") }
         // stored values: a typed number, or a string from an untyped `defaults write`; bad ones fall back
-        let r = Settings(read: { ["empty": "skip", "skipSpeed": 99.0][$0] })
-        #expect(r.empty == .skip && r.skipSpeed == Settings.skipSpeedRange.upperBound)
+        let r = Settings(read: { ["empty": "skip", "fastSpeed": 99.0][$0] })
+        #expect(r.empty == .skip && r.fastSpeed == Settings.fastSpeedRange.upperBound)
         #expect(Settings(read: { ["empty": "nope"][$0] }).empty == .include)
     }
 
     @Test func flagsParse() throws {
-        let o = try Options.parse(["--empty", "skip", "--skip-speed", "3"])
-        #expect(o.overrides == [.empty: "skip", .skipSpeed: "3"])
+        let o = try Options.parse(["--empty", "skip", "--fast-speed", "3"])
+        #expect(o.overrides == [.empty: "skip", .fastSpeed: "3"])
         #expect(throws: Options.Invalid.self) { try Options.parse(["--empty", "never"]) }
     }
 
-    @Test func swipeExposesItsSpeed() {
-        var s = Swipe(fingers: 3, travel: 0.12, flick: false)
+    @Test func peakSpeedStaysAfterTheFingersSlowDown() {
+        var s = Swipe(fingers: 3, travel: 0.3, flick: false, fastSpeed: 1.0)
         let p = { (x: CGFloat) in [CGPoint](repeating: CGPoint(x: x, y: 0.5), count: 3) }
-        #expect(s.feed(p(0.3), at: 0) == nil)
-        #expect(s.feed(p(0.5), at: 0.1) == 1) // 0.2 in 0.1 s
-        #expect(s.speed > 1.2 && s.speed < 2.0) // smoothed from 0 toward 2 widths/s
+        #expect(s.feed(p(0.2), at: 0) == nil)
+        #expect(s.feed(p(0.4), at: 0.1) == nil) // 2 widths/s, smoothed to 1.3
+        #expect(s.feed(p(0.6), at: 0.2) == 1) // fires at 0.4 travel
+        #expect(s.peak > 1.5) // reached fast
+        #expect(s.feed(p(0.61), at: 0.5) == nil) // slows right down
+        #expect(s.peak > 1.5) // still remembered until the fingers lift
+        #expect(s.feed([], at: 0.6) == nil)
+        #expect(s.peak == 0)
+    }
+
+    @Test func oneFastSpeedDecidesTheShorterDistance() {
+        // 0.07 in 40 ms is 1.75 widths/s raw, 1.14 smoothed on the first sample: fast at 1, not at 2
+        let p = { (x: CGFloat) in [CGPoint](repeating: CGPoint(x: x, y: 0.5), count: 3) }
+        var quick = Swipe(fingers: 3, travel: 0.12, flick: true, fastSpeed: 1.0)
+        _ = quick.feed(p(0.5), at: 0)
+        #expect(quick.feed(p(0.57), at: 0.04) == 1)
+        var strict = Swipe(fingers: 3, travel: 0.12, flick: true, fastSpeed: 2.0)
+        _ = strict.feed(p(0.5), at: 0)
+        #expect(strict.feed(p(0.57), at: 0.04) == nil)
     }
 }
