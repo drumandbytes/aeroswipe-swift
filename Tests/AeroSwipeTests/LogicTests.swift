@@ -211,3 +211,75 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(Aerospace.locate(override: nil, isExecutable: { _ in false }) == nil)
     }
 }
+
+@Suite struct EmptyWorkspaceTests {
+    let all = ["1", "2", "3", "4", "5"]
+
+    @Test func skipsEmptyOnesInTheDirection() {
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "4"], current: "1", direction: 1, invert: false, wrap: false) == "4")
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "4"], current: "4", direction: -1, invert: false, wrap: false) == "1")
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "4"], current: "1", direction: -1, invert: true, wrap: false) == "4") // inverted
+    }
+
+    @Test func startsFromAnEmptyWorkspace() {
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "5"], current: "3", direction: 1, invert: false, wrap: false) == "5")
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "5"], current: "3", direction: -1, invert: false, wrap: false) == "1")
+    }
+
+    @Test func stopsAtTheEndWithoutWrapAndLoopsWithIt() {
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "2"], current: "2", direction: 1, invert: false, wrap: false) == nil)
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "2"], current: "2", direction: 1, invert: false, wrap: true) == "1")
+        #expect(Aerospace.target(all: all, nonEmpty: ["1", "2"], current: "1", direction: -1, invert: false, wrap: true) == "2")
+    }
+
+    @Test func nothingToGoToIsNil() {
+        #expect(Aerospace.target(all: all, nonEmpty: [], current: "3", direction: 1, invert: false, wrap: true) == nil)
+        #expect(Aerospace.target(all: all, nonEmpty: ["3"], current: "3", direction: 1, invert: false, wrap: true) == nil) // only itself
+        #expect(Aerospace.target(all: ["1"], nonEmpty: ["1"], current: "1", direction: 1, invert: false, wrap: true) == nil)
+        #expect(Aerospace.target(all: all, nonEmpty: all, current: "x", direction: 1, invert: false, wrap: true) == nil) // unknown current
+    }
+
+    @Test func namesSplitLines() {
+        #expect(Aerospace.names(Data("1\n2\n\n3 \n".utf8)) == ["1", "2", "3"])
+        #expect(Aerospace.names(Data()) == [])
+    }
+
+    @Test func cacheKeepsExtrasUntilInvalidated() {
+        var c = ListCache()
+        c.set(Data("1\n2".utf8))
+        #expect(!c.hasExtras)
+        c.set(Data("1\n2".utf8), nonEmpty: ["1"], focused: "2")
+        #expect(c.hasExtras)
+        c.invalidate()
+        #expect(!c.hasExtras)
+    }
+
+    @Test func settingsRoundTripAndValidate() throws {
+        var s = Settings()
+        #expect(s.empty == .include)
+        try s.apply(.empty, "fast")
+        try s.apply(.skipSpeed, "3.5")
+        #expect(s.empty == .fast && s.skipSpeed == 3.5)
+        #expect(s.text(.empty) == "fast" && s.text(.skipSpeed) == "3.5")
+        #expect(throws: Settings.Invalid.self) { try s.apply(.empty, "sometimes") }
+        #expect(throws: Settings.Invalid.self) { try s.apply(.skipSpeed, "9") }
+        // stored values: a typed number, or a string from an untyped `defaults write`; bad ones fall back
+        let r = Settings(read: { ["empty": "skip", "skipSpeed": 99.0][$0] })
+        #expect(r.empty == .skip && r.skipSpeed == Settings.skipSpeedRange.upperBound)
+        #expect(Settings(read: { ["empty": "nope"][$0] }).empty == .include)
+    }
+
+    @Test func flagsParse() throws {
+        let o = try Options.parse(["--empty", "skip", "--skip-speed", "3"])
+        #expect(o.overrides == [.empty: "skip", .skipSpeed: "3"])
+        #expect(throws: Options.Invalid.self) { try Options.parse(["--empty", "never"]) }
+    }
+
+    @Test func swipeExposesItsSpeed() {
+        var s = Swipe(fingers: 3, travel: 0.12, flick: false)
+        let p = { (x: CGFloat) in [CGPoint](repeating: CGPoint(x: x, y: 0.5), count: 3) }
+        #expect(s.feed(p(0.3), at: 0) == nil)
+        #expect(s.feed(p(0.5), at: 0.1) == 1) // 0.2 in 0.1 s
+        #expect(s.speed > 1.2 && s.speed < 2.0) // smoothed from 0 toward 2 widths/s
+    }
+}

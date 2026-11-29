@@ -38,6 +38,8 @@ struct Options: Equatable {
             case "--travel": try override(.travel, try value(a))
             case "--invert": try override(.invert, "true")
             case "--wrap": try override(.wrap, "true")
+            case "--empty": try override(.empty, try value(a))
+            case "--skip-speed": try override(.skipSpeed, try value(a))
             case "--flick": try override(.flick, "true")
             case "--no-flick": try override(.flick, "false")
             case "--aerospace": o.aerospace = try value(a)
@@ -88,7 +90,7 @@ struct Swipe {
     private(set) var flick: Bool
     private var start: CGPoint?
     private var last: (x: CGFloat, t: TimeInterval)?
-    private var speed: CGFloat = 0 // smoothed, signed
+    private(set) var speed: CGFloat = 0 // smoothed, signed, trackpad widths per second; read it after a swipe fired
     private var fired = false
 
     init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true) {
@@ -131,11 +133,19 @@ struct Swipe {
 /// The focused monitor's workspace names exactly as AeroSpace printed them (fed back via --stdin).
 struct ListCache {
     var list: Data?
+    /// Only fetched while the empty-workspace setting needs them: the workspaces of the focused monitor that have
+    /// windows, and the focused workspace.
+    var nonEmpty: [String]?
+    var focused: String?
     private var at = Date.distantPast
     static let maxAge: TimeInterval = 60 // safety net for changes no event announces
 
-    mutating func set(_ d: Data, now: Date = Date()) { list = d; at = now }
-    mutating func invalidate() { list = nil }
+    var hasExtras: Bool { nonEmpty != nil && focused != nil }
+
+    mutating func set(_ d: Data, nonEmpty: [String]? = nil, focused: String? = nil, now: Date = Date()) {
+        list = d; self.nonEmpty = nonEmpty; self.focused = focused; at = now
+    }
+    mutating func invalidate() { list = nil; nonEmpty = nil; focused = nil }
     func valid(now: Date = Date()) -> Bool { list != nil && now.timeIntervalSince(at) < Self.maxAge }
 }
 
@@ -150,5 +160,26 @@ enum Aerospace {
     /// Fingers moving right (direction > 0) go to the next workspace, unless inverted.
     static func switchArgs(direction: Int, invert: Bool, wrap: Bool) -> [String] {
         ["workspace", "--stdin"] + (wrap ? ["--wrap-around"] : []) + [(direction > 0) != invert ? "next" : "prev"]
+    }
+
+    /// Workspace names from `list-workspaces` output, one per line.
+    static func names(_ data: Data) -> [String] {
+        String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// The nearest workspace with windows in the swipe direction, counted from `current` (which may itself be empty).
+    /// `all` is the focused monitor's workspaces in order. Nil when there is none to go to (without `wrap`, the end
+    /// of the list is the end).
+    static func target(all: [String], nonEmpty: [String], current: String, direction: Int, invert: Bool, wrap: Bool) -> String? {
+        guard let i = all.firstIndex(of: current), all.count > 1 else { return nil }
+        let step = (direction > 0) != invert ? 1 : -1
+        for k in 1..<all.count {
+            let j = i + step * k
+            if !wrap && !all.indices.contains(j) { return nil }
+            let name = all[(j % all.count + all.count) % all.count]
+            if nonEmpty.contains(name) { return name }
+        }
+        return nil
     }
 }

@@ -10,9 +10,17 @@ import ServiceManagement
 struct Settings: Equatable {
     static let fingerRange = 2...5
     static let travelRange: ClosedRange<CGFloat> = 0.04...0.40
+    static let skipSpeedRange: ClosedRange<CGFloat> = 1.0...6.0 // trackpad widths per second
+
+    /// What a swipe does with workspaces that have no windows.
+    enum EmptyMode: String, CaseIterable {
+        case include // step through every workspace
+        case skip // go to the next one with windows
+        case fast // step through every workspace, but a swipe faster than `skipSpeed` goes to the next one with windows
+    }
 
     enum Key: String, CaseIterable {
-        case fingers, travel, flick, invert, wrap, enabled, icon
+        case fingers, travel, flick, invert, wrap, enabled, icon, empty, skipSpeed
     }
 
     struct Invalid: Error, Equatable { let message: String }
@@ -24,6 +32,8 @@ struct Settings: Equatable {
     var wrap = false
     var enabled = true
     var icon = true
+    var empty = EmptyMode.include
+    var skipSpeed: CGFloat = 2.5 // a first guess, like the flick speed: not measured on a trackpad
 
     init() {}
 
@@ -39,6 +49,10 @@ struct Settings: Equatable {
         if let v = read("wrap") as? Bool { wrap = v }
         if let v = read("enabled") as? Bool { enabled = v }
         if let v = read("icon") as? Bool { icon = v }
+        if let v = (read("empty") as? String).flatMap(EmptyMode.init) { empty = v }
+        if let v = read("skipSpeed") as? Double {
+            skipSpeed = min(max(CGFloat(v), Self.skipSpeedRange.lowerBound), Self.skipSpeedRange.upperBound)
+        }
         // `defaults write … fingers 4` without -int stores a string
         for key in Key.allCases { if let text = read(key.rawValue) as? String { try? apply(key, text) } }
         for (key, text) in overrides { try? apply(key, text) }
@@ -57,6 +71,16 @@ struct Settings: Equatable {
                 throw Invalid(message: "travel takes \(Self.travelRange.lowerBound) to \(Self.travelRange.upperBound) (a share of the trackpad width)")
             }
             travel = CGFloat(t)
+        case .empty:
+            guard let m = EmptyMode(rawValue: text) else {
+                throw Invalid(message: "empty takes \(EmptyMode.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            empty = m
+        case .skipSpeed:
+            guard let v = Double(text), Self.skipSpeedRange.contains(CGFloat(v)) else {
+                throw Invalid(message: "skipSpeed takes \(Self.skipSpeedRange.lowerBound) to \(Self.skipSpeedRange.upperBound) (trackpad widths per second)")
+            }
+            skipSpeed = CGFloat(v)
         case .flick, .invert, .wrap, .enabled, .icon:
             guard let b = Bool(text) else { throw Invalid(message: "\(key.rawValue) takes true or false") }
             switch key {
@@ -78,11 +102,13 @@ struct Settings: Equatable {
         case .wrap: return wrap
         case .enabled: return enabled
         case .icon: return icon
+        case .empty: return empty.rawValue
+        case .skipSpeed: return Double(skipSpeed)
         }
     }
 
     func text(_ key: Key) -> String {
-        key == .travel ? String(format: "%g", Double(travel)) : "\(stored(key))"
+        key == .travel || key == .skipSpeed ? String(format: "%g", key == .travel ? Double(travel) : Double(skipSpeed)) : "\(stored(key))"
     }
 }
 
