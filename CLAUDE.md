@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-aeroswipe is a small macOS background program (Swift, SPM only, no Xcode project) that turns a three-finger trackpad swipe into `aerospace workspace next|prev` on the focused monitor. It ships as an *app bundle* (`AeroSwipe.app`, executable `aeroswipe`) like the other drumandbytes macOS tools: macOS lists Input Monitoring per app, and a bundle can be a login item. The cask links the executable into the PATH.
+aeroswipe is a small macOS background program (Swift, SPM only, no Xcode project) that turns a three-finger trackpad swipe into a workspace switch on the focused monitor (`aerospace workspace next|prev`, or `workspace <name>` when skipping empty workspaces). It ships as an *app bundle* (`AeroSwipe.app`, executable `aeroswipe`) like the other drumandbytes macOS tools: macOS lists Input Monitoring per app, and a bundle can be a login item. The cask links the executable into the PATH.
 
 ## Build & Test
 
@@ -29,6 +29,6 @@ Read `docs/internals.md` before touching the cache or the subscribe child.
 - The trackpad path can't be tested in CI (needs a trackpad and Input Monitoring). Test on a real Mac after changing `Swipe` or the tap.
 - The tap callback is a C function pointer: it can't capture, so it goes through the global `app`. Don't move that state into closures.
 - Nothing slow in the tap callback: macOS disables the tap, and `tapDisabledByTimeout` is handled but costs swipes.
-- Never trust the workspace cache without a live `subscribe`; every invalidation rule errs towards asking AeroSpace again.
+- Never trust the workspace cache without a live `subscribe`; every invalidation rule errs towards asking AeroSpace again. A skip swipe never uses the cache: no event announces a window closing on another workspace.
 - `aerospace workspace next|prev` needs `--stdin` or `--no-stdin` spelled out since AeroSpace 0.20.
 - Release flow: tag push → `release.yml` builds, ad-hoc signs, zips, attaches to the release release-please created, then bumps `Casks/aeroswipe.rb` in `drumandbytes/homebrew-tap` as `dnb-robot`. The cask must already exist in the tap (start from `docs/cask-aeroswipe.rb`).

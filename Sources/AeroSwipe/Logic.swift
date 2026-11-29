@@ -38,8 +38,6 @@ struct Options: Equatable {
             case "--travel": try override(.travel, try value(a))
             case "--invert": try override(.invert, "true")
             case "--wrap": try override(.wrap, "true")
-            case "--empty": try override(.empty, try value(a))
-            case "--fast-speed": try override(.fastSpeed, try value(a))
             case "--flick": try override(.flick, "true")
             case "--no-flick": try override(.flick, "false")
             case "--aerospace": o.aerospace = try value(a)
@@ -172,6 +170,20 @@ enum Aerospace {
     static func names(_ data: Data) -> [String] {
         String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    static let focusedFormat = "%{workspace}|%{workspace-is-focused}"
+
+    /// The names and the focused one from `list-workspaces --format focusedFormat`.
+    static func parseFocused(_ data: Data) -> (names: [String], focused: String?) {
+        var found: [String] = [], focused: String?
+        for line in names(data) {
+            let parts = line.split(separator: "|", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            found.append(parts[0])
+            if parts[1] == "true" { focused = parts[0] }
+        }
+        return (found, focused)
     }
 
     /// The nearest workspace with windows in the swipe direction, counted from `current` (which may be empty itself).
