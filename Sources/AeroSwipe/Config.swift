@@ -20,13 +20,14 @@ struct Settings: Equatable {
     }
 
     enum Key: String, CaseIterable {
-        case fingers, travel, flick, invert, wrap, enabled, icon, empty, fastSpeed
+        case fingers, travel, flick, invert, wrap, enabled, icon, empty, fastSpeed, continuous
     }
 
     struct Invalid: Error, Equatable { let message: String }
 
     var fingers = 3
     var travel: CGFloat = 0.12
+    var continuous = true // keep swiping to go further, one workspace per `travel` of movement
     var flick = true // a fast swipe reacts after a shorter distance
     var invert = false // swipe right = previous instead of next
     var wrap = false
@@ -46,6 +47,7 @@ struct Settings: Equatable {
             travel = min(max(CGFloat(t), Self.travelRange.lowerBound), Self.travelRange.upperBound)
         }
         if let v = read("flick") as? Bool { flick = v }
+        if let v = read("continuous") as? Bool { continuous = v }
         if let v = read("invert") as? Bool { invert = v }
         if let v = read("wrap") as? Bool { wrap = v }
         if let v = read("enabled") as? Bool { enabled = v }
@@ -82,10 +84,11 @@ struct Settings: Equatable {
                 throw Invalid(message: "fastSpeed takes \(Self.fastSpeedRange.lowerBound) to \(Self.fastSpeedRange.upperBound) (trackpad widths per second)")
             }
             fastSpeed = CGFloat(v)
-        case .flick, .invert, .wrap, .enabled, .icon:
+        case .flick, .invert, .wrap, .enabled, .icon, .continuous:
             guard let b = Bool(text) else { throw Invalid(message: "\(key.rawValue) takes true or false") }
             switch key {
             case .flick: flick = b
+            case .continuous: continuous = b
             case .invert: invert = b
             case .wrap: wrap = b
             case .icon: icon = b
@@ -99,6 +102,7 @@ struct Settings: Equatable {
         case .fingers: return fingers
         case .travel: return Double(travel)
         case .flick: return flick
+        case .continuous: return continuous
         case .invert: return invert
         case .wrap: return wrap
         case .enabled: return enabled

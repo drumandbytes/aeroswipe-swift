@@ -85,6 +85,9 @@ struct Swipe {
     private(set) var fingers: Int
     private(set) var travel: CGFloat
     private(set) var flick: Bool
+    /// Keep going while the fingers stay down: every further `travel` of movement is another step, in whichever
+    /// direction the fingers move. Off: one step per touch, then quiet until all fingers lift.
+    private(set) var continuous: Bool
     /// Trackpad widths per second. Decides both the shorter distance and skipping empty workspaces.
     private(set) var fastSpeed: CGFloat
     private var start: CGPoint?
@@ -95,25 +98,27 @@ struct Swipe {
     private(set) var peak: CGFloat = 0
     private var fired = false
 
-    init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true, fastSpeed: CGFloat = 1.0) {
+    init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true, fastSpeed: CGFloat = 1.0, continuous: Bool = false) {
         self.fingers = fingers
         self.travel = travel
         self.flick = flick
         self.fastSpeed = fastSpeed
+        self.continuous = continuous
     }
 
     /// Applies new settings between events. A different finger count restarts the travel measurement.
-    mutating func configure(fingers: Int, travel: CGFloat, flick: Bool, fastSpeed: CGFloat = 1.0) {
+    mutating func configure(fingers: Int, travel: CGFloat, flick: Bool, fastSpeed: CGFloat = 1.0, continuous: Bool = false) {
         if fingers != self.fingers { start = nil }
         self.fingers = fingers
         self.travel = travel
         self.flick = flick
         self.fastSpeed = fastSpeed
+        self.continuous = continuous
     }
 
     mutating func feed(_ pts: [CGPoint], at time: TimeInterval = 0) -> Int? {
-        // A finger count that flickers mid-swipe (a thumb brushing the pad) must not fire a second time:
-        // only all fingers lifting re-arms. Another count just restarts the travel measurement.
+        // Without `continuous`, a finger count that flickers mid-swipe (a thumb brushing the pad) must not fire a
+        // second time: only all fingers lifting re-arms. Another count just restarts the travel measurement.
         guard pts.count == fingers else {
             start = nil
             last = nil
@@ -130,7 +135,13 @@ struct Swipe {
         let isFlick = flick && abs(speed) >= fastSpeed && (speed > 0) == (dx > 0)
         let need = isFlick ? max(travel * Self.flickTravel, Self.flickFloor) : travel
         guard !fired, abs(dx) >= need, abs(dx) > abs(dy) else { return nil }
-        fired = true
+        if continuous {
+            // the next step is measured from here, so a long swipe is one step per `travel`, not a burst
+            start = c
+            peak = 0
+        } else {
+            fired = true
+        }
         return dx > 0 ? 1 : -1
     }
 }

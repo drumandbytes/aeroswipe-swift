@@ -154,6 +154,8 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: bind(.invert, \.invert)) { Tile("Swipe right goes to the previous workspace", "arrow.left.arrow.right", .purple) }
                     .disabled(model.locked.contains(.invert))
+                Toggle(isOn: bind(.continuous, \.continuous)) { Tile("Keep swiping to go further", "arrow.right.circle", .mint) }
+                    .disabled(model.locked.contains(.continuous))
                 Toggle(isOn: bind(.wrap, \.wrap)) { Tile("Wrap around at the first and last workspace", "repeat", .teal) }
                     .disabled(model.locked.contains(.wrap))
             }

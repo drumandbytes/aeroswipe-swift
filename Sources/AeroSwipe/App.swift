@@ -138,7 +138,7 @@ final class App {
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
                     let pts = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
                         .map(\.normalizedPosition)
-                    app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed)
+                    app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed, continuous: s.continuous)
                     if let dir = app.swipe.feed(pts, at: ns.timestamp) {
                         let peak = app.swipe.peak
                         let fast = peak >= s.fastSpeed

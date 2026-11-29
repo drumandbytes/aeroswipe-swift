@@ -18,7 +18,7 @@ Swipe left or right with three fingers.
 | right | the next workspace on this monitor |
 | left | the previous workspace on this monitor |
 
-At the first and last workspace a swipe does nothing (`--wrap` makes it wrap around instead). One swipe moves one workspace; lift your fingers and swipe again to go further. `--invert` flips the direction, to macOS's own (the content follows your fingers).
+At the first and last workspace a swipe does nothing (`--wrap` makes it wrap around instead). Keep the fingers moving to go further, one workspace per Distance (or turn "Keep swiping to go further" off: then one swipe is one workspace and you lift and swipe again). `--invert` flips the direction, to macOS's own (the content follows your fingers).
 
 Which workspaces belong to a monitor is AeroSpace's decision. Pin them with
 [`workspace-to-monitor-force-assignment`](https://nikitabobko.github.io/AeroSpace/guide#assign-workspaces-to-monitors) in `aerospace.toml`; without it AeroSpace moves a workspace to whichever monitor you focus it on, and the swipe follows that.
@@ -30,7 +30,7 @@ AeroSwipe lives in the menu bar (the hand icon). The menu has only what you need
 | Tab | |
 | --- | - |
 | Gesture | Fingers (2 to 5). Distance: how far the fingers must move, as a share of the trackpad width (default 12%; smaller reacts sooner). Fast swipes need less distance: a fast swipe only has to cover half of it (on by default). What counts as fast: press "Set by swiping" and swipe the way you want a fast swipe to be; the window then tells you whether each swipe counted as fast. |
-| Workspaces | Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. |
+| Workspaces | Keep swiping to go further (on by default): with the fingers still down, every further stretch of movement (the Distance setting) is another workspace, and moving back goes back; off, one swipe is one workspace. Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. |
 | General | Launch at login. Show the menu bar icon. The Input Monitoring permission, with a button that resets it and relaunches. |
 | About | Version, help, source, and the Drumandbytes project page. |
 
@@ -42,7 +42,7 @@ You can set the same things from a terminal or a script, whether the app is runn
 
 ```sh
 aeroswipe settings                 # show the stored settings
-aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, invert, wrap, empty, enabled, icon
+aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, continuous, invert, wrap, empty, enabled, icon
 aeroswipe set travel 0.2
 aeroswipe set wrap true
 aeroswipe set empty fast           # include, skip or fast
@@ -95,7 +95,7 @@ The gesture logic, option parsing and cache rules have unit tests. Reading the t
 | Nothing happens | Swiping is not paused (menu) and Settings → General says Input Monitoring is granted. If not, reset the permission there. A new release has a new signature, so macOS may ask again or keep a dead grant after an upgrade; the settings window opens once after each new version so you can check, and Reset Permission and Relaunch fixes a dead one. |
 | Mission Control or a full-screen app switches too | Trackpad → More Gestures: set three-finger swipes to four fingers or off. |
 | It goes the wrong way | Settings → "Swipe right goes to the previous workspace" (or `aeroswipe set invert true`). |
-| Jumps over several workspaces at once | Run with `--debug` and open an issue with the log. One swipe should fire once, until all fingers lift. |
+| Jumps over several workspaces at once | Run with `--debug` and open an issue with the log. With "Keep swiping to go further" off, one swipe fires once, until all fingers lift; with it on, you get one workspace per Distance of movement, so a smaller Distance goes faster. |
 | Too twitchy or too stiff | Settings → Gesture → Distance (or `aeroswipe set travel 0.2` for more movement, `0.08` for less), or turn "Fast swipes need less distance" off. |
 | It switches the wrong monitor's workspaces | The focused monitor is the one with the mouse pointer or the focused window. Check `aerospace list-workspaces --monitor focused`. |
 | `aerospace` is not found | `--aerospace /path/to/aerospace`. |
