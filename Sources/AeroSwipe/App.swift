@@ -61,16 +61,17 @@ final class App {
     }
 
     func refresh() {
-        let r = run(["list-workspaces", "--monitor", "focused"])
-        guard r.ok && !r.out.isEmpty else { cache.invalidate(); return }
-        guard extrasOn else { cache.set(r.out); return }
-        let ne = run(["list-workspaces", "--monitor", "focused", "--empty", "no"]) // no output = none have windows
-        let f = run(["list-workspaces", "--focused"])
-        if ne.ok && f.ok && !f.out.isEmpty {
-            cache.set(r.out, nonEmpty: Aerospace.names(ne.out), focused: Aerospace.names(f.out).first)
-        } else {
-            cache.set(r.out)
+        guard extrasOn else {
+            let r = run(["list-workspaces", "--monitor", "focused"])
+            if r.ok && !r.out.isEmpty { cache.set(r.out) } else { cache.invalidate() }
+            return
         }
+        // one call gives the order and the focused one; the second gives the ones with windows (no output = none)
+        let r = run(["list-workspaces", "--monitor", "focused", "--format", Aerospace.focusedFormat])
+        let ne = run(["list-workspaces", "--monitor", "focused", "--empty", "no"])
+        let (names, focused) = Aerospace.parseFocused(r.out)
+        guard r.ok && ne.ok && !names.isEmpty else { cache.invalidate(); return }
+        cache.set(Data(names.joined(separator: "\n").utf8), nonEmpty: Aerospace.names(ne.out), focused: focused)
     }
 
     func scheduleRefresh() { // prefetch after a burst of events, so the next swipe is a cache hit
@@ -106,7 +107,8 @@ final class App {
         let skip = s.empty == .skip || (s.empty == .fast && fast)
         q.async { [self] in
             extrasOn = s.empty != .include
-            if !live || !cache.valid() || (skip && !cache.hasExtras) { refresh() }
+            // a skip swipe always asks: no event tells us a window closed on another workspace
+            if !live || !cache.valid() || skip { refresh() }
             guard let list = cache.list else { return }
             if skip {
                 guard let ne = cache.nonEmpty, let cur = cache.focused else { log("can't tell which workspaces have windows"); return }
@@ -234,8 +236,12 @@ final class App {
             }
         }
         // first run: show the window so the permission and settings are in view
-        if Store.read("welcomed") == nil {
+        // An upgraded copy has a new ad-hoc signature and can keep a dead Input Monitoring grant that nothing reports:
+        // show the window once per version so the permission and its Reset button are in view.
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        if Store.read("welcomed") == nil || Store.read("lastVersion") as? String != version {
             Store.write("welcomed", true)
+            Store.write("lastVersion", version)
             DispatchQueue.main.async { [self] in statusBar?.showSettings() }
         }
         nsapp.run()

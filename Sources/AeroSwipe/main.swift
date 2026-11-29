@@ -12,10 +12,8 @@ let usage = """
       --travel F         how far they must move, a share of the trackpad width, 0.04 to 0.4 (default 0.12)
       --flick / --no-flick  a fast swipe reacts after a shorter distance (default on)
       --invert           swipe right = previous workspace (default: right = next)
-      --fast-speed F     what counts as a fast swipe, in trackpad widths per second, 0.5 to 6 (default 1)
-      --empty MODE       include (default), skip, or fast: skip empty workspaces, or only on a fast swipe
       --wrap             wrap around at the first/last workspace (default: stop there)
-      --<key>=<value>    any setting, e.g. --enabled=false --icon=false
+      --<key>=<value>    any setting, e.g. --enabled=false --icon=false --empty=fast --fastSpeed=1.5
       --aerospace PATH   the aerospace binary (default: Homebrew's, Apple Silicon or Intel)
       --debug            log every swipe and the workspace list it used
       --version, --help

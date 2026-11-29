@@ -239,6 +239,13 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(Aerospace.target(all: all, nonEmpty: all, current: "x", direction: 1, invert: false, wrap: true) == nil) // unknown current
     }
 
+    @Test func focusedFormatIsParsed() {
+        let r = Aerospace.parseFocused(Data("1|false\n2|true\n3|false\nbad\n".utf8))
+        #expect(r.names == ["1", "2", "3"] && r.focused == "2")
+        #expect(Aerospace.parseFocused(Data()).names == [])
+        #expect(Aerospace.parseFocused(Data("1|false\n".utf8)).focused == nil)
+    }
+
     @Test func namesSplitLines() {
         #expect(Aerospace.names(Data("1\n2\n\n3 \n".utf8)) == ["1", "2", "3"])
         #expect(Aerospace.names(Data()) == [])
@@ -270,9 +277,9 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
     }
 
     @Test func flagsParse() throws {
-        let o = try Options.parse(["--empty", "skip", "--fast-speed", "3"])
+        let o = try Options.parse(["--empty=skip", "--fastSpeed=3"])
         #expect(o.overrides == [.empty: "skip", .fastSpeed: "3"])
-        #expect(throws: Options.Invalid.self) { try Options.parse(["--empty", "never"]) }
+        #expect(throws: Options.Invalid.self) { try Options.parse(["--empty=never"]) }
     }
 
     @Test func peakSpeedStaysAfterTheFingersSlowDown() {

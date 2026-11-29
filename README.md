@@ -56,12 +56,12 @@ A running AeroSwipe follows `aeroswipe set` at once. The settings are ordinary p
 Flags set things for one run. They win over the stored settings, and the matching control in the window is greyed out:
 
 ```sh
-aeroswipe [--fingers 2-5] [--travel 0.04-0.4] [--flick|--no-flick] [--fast-speed 0.5-6] [--empty include|skip|fast] [--invert] [--wrap] [--<key>=<value>] [--aerospace PATH] [--debug]
+aeroswipe [--fingers 2-5] [--travel 0.04-0.4] [--flick|--no-flick] [--invert] [--wrap] [--<key>=<value>] [--aerospace PATH] [--debug]
 ```
 
 | Flag | |
 | ---- | - |
-| `--fingers N`, `--travel F`, `--flick`, `--no-flick`, `--fast-speed F`, `--empty MODE`, `--invert`, `--wrap` | The settings above, for this run only. |
+| `--fingers N`, `--travel F`, `--flick`, `--no-flick`, `--invert`, `--wrap` | The settings above, for this run only. |
 | `--<key>=<value>` | Any setting by name, for example `--enabled=false` or `--icon=false`. |
 | `--aerospace PATH` | The `aerospace` binary. Found automatically under `/opt/homebrew/bin` and `/usr/local/bin`. |
 | `--debug` | Log every swipe and the workspace list it used (to stderr). |
@@ -92,7 +92,7 @@ The gesture logic, option parsing and cache rules have unit tests. Reading the t
 
 | Symptom | Check |
 | ------- | ----- |
-| Nothing happens | Swiping is not paused (menu) and Settings → General says Input Monitoring is granted. If not, reset the permission there. A new release has a new signature, so macOS may ask again after an upgrade. |
+| Nothing happens | Swiping is not paused (menu) and Settings → General says Input Monitoring is granted. If not, reset the permission there. A new release has a new signature, so macOS may ask again or keep a dead grant after an upgrade; the settings window opens once after each new version so you can check, and Reset Permission and Relaunch fixes a dead one. |
 | Mission Control or a full-screen app switches too | Trackpad → More Gestures: set three-finger swipes to four fingers or off. |
 | It goes the wrong way | Settings → "Swipe right goes to the previous workspace" (or `aeroswipe set invert true`). |
 | Jumps over several workspaces at once | Run with `--debug` and open an issue with the log. One swipe should fire once, until all fingers lift. |
