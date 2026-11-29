@@ -263,6 +263,10 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
 
     @Test func settingsRoundTripAndValidate() throws {
         var s = Settings()
+        #expect(s.continuous)
+        try s.apply(.continuous, "false")
+        #expect(!s.continuous)
+        s = Settings()
         #expect(s.empty == .include)
         try s.apply(.empty, "fast")
         try s.apply(.fastSpeed, "3.5")
@@ -280,6 +284,22 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         let o = try Options.parse(["--empty=skip", "--fastSpeed=3"])
         #expect(o.overrides == [.empty: "skip", .fastSpeed: "3"])
         #expect(throws: Options.Invalid.self) { try Options.parse(["--empty=never"]) }
+    }
+
+    @Test func continuousSwipeStepsOncePerTravelAndCanReverse() {
+        var s = Swipe(fingers: 3, travel: 0.1, flick: false, continuous: true)
+        let p = { (x: CGFloat) in [CGPoint](repeating: CGPoint(x: x, y: 0.5), count: 3) }
+        #expect(s.feed(p(0.2), at: 0) == nil)
+        #expect(s.feed(p(0.31), at: 1) == 1)
+        #expect(s.feed(p(0.35), at: 2) == nil) // 0.04 since the last step
+        #expect(s.feed(p(0.42), at: 3) == 1) // 0.11 since the last step
+        #expect(s.feed(p(0.30), at: 4) == -1) // reversing goes back
+        #expect(s.feed([], at: 5) == nil)
+        #expect(s.feed(p(0.2), at: 6) == nil) // a new touch starts over
+        var once = Swipe(fingers: 3, travel: 0.1, flick: false)
+        _ = once.feed(p(0.2), at: 0)
+        #expect(once.feed(p(0.31), at: 1) == 1)
+        #expect(once.feed(p(0.5), at: 2) == nil) // one step per touch
     }
 
     @Test func peakSpeedStaysAfterTheFingersSlowDown() {
