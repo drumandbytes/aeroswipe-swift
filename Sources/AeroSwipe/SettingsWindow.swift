@@ -287,6 +287,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func show() {
+        model.calibrating = false
         model.refresh()
         // accessory app: activate or the window opens behind
         NSApp.activate(ignoringOtherApps: true)
@@ -304,6 +305,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        model.calibrating = false // or the next swipe, whenever it comes, would silently change the setting
         timer?.invalidate()
         timer = nil
     }

@@ -106,7 +106,8 @@ final class App {
         let skip = s.empty == .skip || (s.empty == .fast && fast)
         q.async { [self] in
             extrasOn = s.empty != .include
-            if !live || !cache.valid() || (skip && !cache.hasExtras) { refresh() }
+            // a skip swipe always asks: no event tells us a window closed on another workspace
+            if !live || !cache.valid() || skip { refresh() }
             guard let list = cache.list else { return }
             if skip {
                 guard let ne = cache.nonEmpty, let cur = cache.focused else { log("can't tell which workspaces have windows"); return }
