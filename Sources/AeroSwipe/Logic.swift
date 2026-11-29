@@ -87,14 +87,13 @@ struct Swipe {
     private(set) var fingers: Int
     private(set) var travel: CGFloat
     private(set) var flick: Bool
-    /// Trackpad widths per second. One definition of "fast" for both effects: the shorter distance and skipping
-    /// empty workspaces.
+    /// Trackpad widths per second. Decides both the shorter distance and skipping empty workspaces.
     private(set) var fastSpeed: CGFloat
     private var start: CGPoint?
     private var last: (x: CGFloat, t: TimeInterval)?
     private var speed: CGFloat = 0 // smoothed, signed
-    /// Highest smoothed speed since the fingers came down. Read it after a swipe fired: a swipe is "fast" when this
-    /// reached `fastSpeed`, however early or late the swipe fired.
+    /// Highest smoothed speed since the fingers came down. Read it after a swipe fired: fast means this reached
+    /// `fastSpeed`, however early or late the swipe fired.
     private(set) var peak: CGFloat = 0
     private var fired = false
 
@@ -141,8 +140,8 @@ struct Swipe {
 /// The focused monitor's workspace names exactly as AeroSpace printed them (fed back via --stdin).
 struct ListCache {
     var list: Data?
-    /// Only fetched while the empty-workspace setting needs them: the workspaces of the focused monitor that have
-    /// windows, and the focused workspace.
+    /// Filled only while the `empty` setting needs them: the focused monitor's workspaces that have windows, and the
+    /// focused workspace.
     var nonEmpty: [String]?
     var focused: String?
     private var at = Date.distantPast
@@ -170,15 +169,14 @@ enum Aerospace {
         ["workspace", "--stdin"] + (wrap ? ["--wrap-around"] : []) + [(direction > 0) != invert ? "next" : "prev"]
     }
 
-    /// Workspace names from `list-workspaces` output, one per line.
     static func names(_ data: Data) -> [String] {
         String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// The nearest workspace with windows in the swipe direction, counted from `current` (which may itself be empty).
-    /// `all` is the focused monitor's workspaces in order. Nil when there is none to go to (without `wrap`, the end
-    /// of the list is the end).
+    /// The nearest workspace with windows in the swipe direction, counted from `current` (which may be empty itself).
+    /// `all` is the focused monitor's workspaces in order. Nil when there is none to go to; without `wrap` the end
+    /// of the list stops the search.
     static func target(all: [String], nonEmpty: [String], current: String, direction: Int, invert: Bool, wrap: Bool) -> String? {
         guard let i = all.firstIndex(of: current), all.count > 1 else { return nil }
         let step = (direction > 0) != invert ? 1 : -1

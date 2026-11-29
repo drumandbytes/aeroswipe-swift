@@ -13,7 +13,7 @@ final class SettingsModel: ObservableObject {
     @Published var confirmReset = false // in the model, not @State: that macro needs Xcode's SwiftUI plugin
     @Published var iconStyle = SystemIconStyle.current
     @Published var calibrating = false // the next swipe sets what counts as fast
-    @Published var lastFast: Bool? // whether the latest swipe counted as fast
+    @Published var lastFast: Bool?
     private unowned let app: App
 
     init(app: App) {

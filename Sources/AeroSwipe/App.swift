@@ -9,7 +9,7 @@ var app: App!
 /// processes live on `q`. A swipe uses the cached workspace list when AeroSpace's event stream is live and
 /// nothing has invalidated it; otherwise it asks once, synchronously.
 final class App {
-    /// Posted on the main thread after each swipe, with its peak `speed` and whether it was `fast`, for the settings window.
+    /// Posted after each swipe (main thread), with its peak `speed` and whether it was `fast`.
     static let didSwipe = Notification.Name("dev.drumandbytes.aeroswipe.did-swipe")
     let aerospace: String
     let options: Options
@@ -102,7 +102,6 @@ final class App {
         }
     }
 
-    /// `fast`: the swipe reached the `fastSpeed` setting.
     func switchWorkspace(_ dir: Int, _ s: Settings, fast: Bool) {
         let skip = s.empty == .skip || (s.empty == .fast && fast)
         q.async { [self] in
