@@ -139,7 +139,7 @@ final class App {
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
                     let touches = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
                         .map { (id: AnyHashable($0.identity as! NSObject), at: $0.normalizedPosition) }
-                    let pts = app.palms.filter(touches, fingers: s.fingers)
+                    let pts = app.palms.filter(touches, fingers: s.fingers, still: s.palmStill, moved: s.palmMoved)
                     app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed, continuous: s.continuous)
                     if let dir = app.swipe.feed(pts, at: ns.timestamp) {
                         let peak = app.swipe.peak

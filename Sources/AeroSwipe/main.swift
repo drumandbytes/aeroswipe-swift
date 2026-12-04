@@ -4,7 +4,8 @@ let usage = """
     usage: aeroswipe [options]            run in the menu bar
            aeroswipe settings             show the stored settings
            aeroswipe set <key> <value>    change one; a running app follows at once
-                                          keys: fingers, travel, flick, invert, wrap, enabled, icon, empty, fastSpeed, continuous
+                                          keys: fingers, travel, flick, invert, wrap, enabled, icon, empty, fastSpeed, continuous,
+                                          palmStill, palmMoved
            aeroswipe reset                forget all stored settings
            aeroswipe login [on|off]       launch at login: show or change
     options (for this run; they win over the stored settings and grey out that control):
