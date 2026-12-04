@@ -11,7 +11,7 @@ import ServiceManagement
 struct Settings: Equatable {
     static let fingerRange = 2...5
     static let travelRange: ClosedRange<CGFloat> = 0.04...0.40
-    static let fastSpeedRange: ClosedRange<CGFloat> = 0.5...6.0 // trackpad widths per second
+    static let fastSpeedRange: ClosedRange<CGFloat> = 0.5...15.0 // trackpad widths per second
     static let palmStillRange: ClosedRange<CGFloat> = 0.002...0.05
     static let palmMovedRange: ClosedRange<CGFloat> = 0.02...0.20
 

@@ -273,7 +273,7 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(s.empty == .fast && s.fastSpeed == 3.5)
         #expect(s.text(.empty) == "fast" && s.text(.fastSpeed) == "3.5")
         #expect(throws: Settings.Invalid.self) { try s.apply(.empty, "sometimes") }
-        #expect(throws: Settings.Invalid.self) { try s.apply(.fastSpeed, "9") }
+        #expect(throws: Settings.Invalid.self) { try s.apply(.fastSpeed, "20") }
         // stored values: a typed number, or a string from an untyped `defaults write`; bad ones fall back
         let r = Settings(read: { ["empty": "skip", "fastSpeed": 99.0][$0] })
         #expect(r.empty == .skip && r.fastSpeed == Settings.fastSpeedRange.upperBound)
