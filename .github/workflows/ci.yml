@@ -14,7 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: swift build
-      - run: swift test
+      - run: scripts/test.sh
       - name: The app bundle builds and is signed
         run: scripts/build-app.sh 0.0.0
 

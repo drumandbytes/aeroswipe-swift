@@ -7,7 +7,7 @@ aeroswipe is a small macOS background program (Swift, SPM only, no Xcode project
 ## Build & Test
 
 ```bash
-swift build && swift test         # Logic.swift (gestures, options, cache rules) is unit-tested
+swift build && scripts/test.sh    # swift test; Logic.swift (gestures, options, cache rules) is unit-tested
 scripts/build-app.sh [version]    # build/AeroSwipe.app, ad-hoc signed
 ```
 
@@ -24,7 +24,7 @@ scripts/build-app.sh [version]    # build/AeroSwipe.app, ad-hoc signed
 
 Read `docs/internals.md` before touching the cache or the subscribe child.
 
-- Locally with only the Command Line Tools, the first `swift test` after a clean or a `swift build` often fails with `plugin for module 'TestingMacros' not found`; running it again passes. CI has Xcode and is not affected.
+- Use `scripts/test.sh`, not bare `swift test`. With only the Command Line Tools, the explicit-module build often leaves the swift-testing macro plugin out of the test compile (`plugin for module 'TestingMacros' not found`); the script loads it by hand.
 - SwiftUI's `@State` is a macro in the new SDK and needs Xcode's SwiftUI plugin, which the Command Line Tools lack: keep view state in the `SettingsModel` (`@Published`) so the app builds with either.
 - The trackpad path can't be tested in CI (needs a trackpad and Input Monitoring). Test on a real Mac after changing `Swipe` or the tap.
 - The tap callback is a C function pointer: it can't capture, so it goes through the global `app`. Don't move that state into closures.
