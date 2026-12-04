@@ -46,7 +46,7 @@ aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, continuo
 aeroswipe set travel 0.2
 aeroswipe set wrap true
 aeroswipe set empty fast           # include, skip or fast
-aeroswipe set fastSpeed 1.5        # what counts as fast, in trackpad widths per second (0.5 to 15, default 1)
+aeroswipe set fastSpeed 1.5        # what counts as fast, in trackpad widths per second (0.5 to 15, default 6)
 aeroswipe set palmStill 0.02       # a palm moves less than this while the fingers move palmMoved (default 0.01 and 0.05)
 aeroswipe calibrate                # the next swipe sets what counts as fast, like "Set by swiping"
 aeroswipe login on                 # launch at login (on, off, or just show)

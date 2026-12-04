@@ -37,7 +37,7 @@ struct Settings: Equatable {
     var enabled = true
     var icon = true
     var empty = EmptyMode.include
-    static let defaultFastSpeed: CGFloat = 1.0 // a first guess, not measured on a trackpad
+    static let defaultFastSpeed: CGFloat = 6.0 // between ordinary swipes (2 to 3) and fast ones (9 to 10), measured on one trackpad
     var fastSpeed = Settings.defaultFastSpeed
     /// An extra touch that moves less than `palmStill` while another moves `palmMoved` is a palm (shares of the
     /// trackpad width). First guesses, not measured on a trackpad.
