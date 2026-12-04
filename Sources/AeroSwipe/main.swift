@@ -43,6 +43,9 @@ case .show:
     let s = Settings(read: Store.read)
     for key in Settings.Key.allCases { print("\(key.rawValue) = \(s.text(key))") }
     print("login = \(LoginItem.text)")
+    if let reply = Store.ask(.status, timeout: 1), let speed = reply["lastSpeed"] as? Double {
+        print(String(format: "lastSwipe = %.2f/s", speed) + (reply["lastFast"] as? Bool == true ? " (fast)" : ""))
+    }
     exit(0)
 case .set(let key, let text):
     var s = Settings(read: Store.read)
@@ -86,7 +89,7 @@ case .calibrate:
     let stop = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
     stop.setEventHandler { _ = Store.ask(.cancel, timeout: 0.5); exit(130) }
     stop.resume()
-    print("Swipe the way you want a fast swipe to be (Ctrl-C to cancel)…")
+    print("Swipe the way you want a fast swipe to be, then lift your fingers. It won't switch workspace. (Ctrl-C cancels)")
     let before = Settings(read: Store.read).fastSpeed
     var done = false
     let token = DistributedNotificationCenter.default().addObserver(forName: Store.changed, object: nil, queue: .main) { _ in done = true }

@@ -9,7 +9,8 @@ var app: App!
 /// processes live on `q`. A swipe uses the cached workspace list when AeroSpace's event stream is live and
 /// nothing has invalidated it; otherwise it asks once, synchronously.
 final class App {
-    /// Posted after each swipe (main thread), with its peak `speed` and whether it was `fast`.
+    /// Posted when the fingers lift after a swipe (main thread), with its peak `speed`, whether it was `fast` and
+    /// whether it set `fastSpeed` (`calibrated`).
     static let didSwipe = Notification.Name("dev.drumandbytes.aeroswipe.did-swipe")
     let aerospace: String
     let options: Options
@@ -23,6 +24,8 @@ final class App {
     var signals: [DispatchSourceSignal] = []
     var swipe = Swipe()
     var calibrating = false // main thread; the next swipe sets fastSpeed
+    var fastSkip = FastSkip()
+    var lastSwipe: (speed: CGFloat, fast: Bool)?
     var palms = PalmFilter()
     var tap: CFMachPort?
     var settings = Settings()
@@ -105,8 +108,7 @@ final class App {
         }
     }
 
-    func switchWorkspace(_ dir: Int, _ s: Settings, fast: Bool) {
-        let skip = s.empty == .skip || (s.empty == .fast && fast)
+    func switchWorkspace(_ dir: Int, _ s: Settings, skip: Bool) {
         q.async { [self] in
             extrasOn = s.empty != .include
             // a skip swipe always asks: no event tells us a window closed on another workspace
@@ -115,12 +117,12 @@ final class App {
             if skip {
                 guard let ne = cache.nonEmpty, let cur = cache.focused else { log("can't tell which workspaces have windows"); return }
                 guard let to = Aerospace.target(all: Aerospace.names(list), nonEmpty: ne, current: cur, direction: dir, invert: s.invert, wrap: s.wrap) else { return }
-                if options.debug { log("swipe \(dir > 0 ? "right" : "left")\(fast ? " (fast)" : ""): skip to \(to) from \(cur), with windows: [\(ne.joined(separator: " "))]") }
+                if options.debug { log("swipe \(dir > 0 ? "right" : "left"): skip to \(to) from \(cur), with windows: [\(ne.joined(separator: " "))]") }
                 _ = run(["workspace", to])
                 return
             }
             let args = Aerospace.switchArgs(direction: dir, invert: s.invert, wrap: s.wrap)
-            if options.debug { log("swipe \(dir > 0 ? "right" : "left")\(fast ? " (fast)" : ""): \(args.last ?? "") in [\(String(decoding: list, as: UTF8.self).replacingOccurrences(of: "\n", with: " "))]") }
+            if options.debug { log("swipe \(dir > 0 ? "right" : "left"): \(args.last ?? "") in [\(String(decoding: list, as: UTF8.self).replacingOccurrences(of: "\n", with: " "))]") }
             _ = run(args, input: list)
         }
     }
@@ -137,20 +139,14 @@ final class App {
                     return Unmanaged.passUnretained(event)
                 }
                 let s = app.settings
+                if !s.enabled { app.fastSkip = FastSkip() } // or steps held when it was turned off fire on a later swipe
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
                     let touches = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
                         .map { (id: AnyHashable($0.identity as! NSObject), at: $0.normalizedPosition) }
                     let pts = app.palms.filter(touches, fingers: s.fingers, still: s.palmStill, moved: s.palmMoved)
                     app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed, continuous: s.continuous)
-                    if let dir = app.swipe.feed(pts, at: ns.timestamp) {
-                        let peak = app.swipe.peak
-                        let calibrated = app.calibrating
-                        if calibrated { app.calibrate(peak) }
-                        let fast = calibrated || peak >= s.fastSpeed
-                        app.switchWorkspace(dir, s, fast: fast)
-                        NotificationCenter.default.post(name: App.didSwipe, object: nil,
-                                                        userInfo: ["speed": Double(peak), "fast": fast, "calibrated": calibrated])
-                    }
+                    if let dir = app.swipe.feed(pts, at: ns.timestamp) { app.stepped(dir, s) }
+                    if let peak = app.swipe.ended { app.swipeEnded(peak, s) }
                 }
                 return Unmanaged.passUnretained(event)
             }, userInfo: nil)
@@ -191,6 +187,27 @@ final class App {
         relaunch()
     }
 
+    func stepped(_ dir: Int, _ s: Settings) {
+        if calibrating { return } // the calibrating swipe only measures
+        guard s.empty == .fast else { return switchWorkspace(dir, s, skip: s.empty == .skip) }
+        for m in fastSkip.step(dir, peak: swipe.peak, fastSpeed: s.fastSpeed) { switchWorkspace(m.dir, s, skip: m.skip) }
+    }
+
+    func swipeEnded(_ peak: CGFloat, _ s: Settings) {
+        let held = fastSkip.end(peak: peak, fastSpeed: s.fastSpeed)
+        let calibrated = calibrating
+        if calibrated {
+            calibrate(peak)
+        } else if s.empty == .fast {
+            for m in held { switchWorkspace(m.dir, s, skip: m.skip) }
+        }
+        let fast = calibrated || peak >= s.fastSpeed
+        lastSwipe = (peak, fast)
+        if options.debug { log(String(format: "swipe ended at %.2f/s", Double(peak)) + (fast ? " (fast)" : "")) }
+        NotificationCenter.default.post(name: App.didSwipe, object: nil,
+                                        userInfo: ["speed": Double(peak), "fast": fast, "calibrated": calibrated])
+    }
+
     func calibrate(_ peak: CGFloat) {
         calibrating = false
         settings.fastSpeed = Settings.calibrated(Double(peak))
@@ -202,7 +219,9 @@ final class App {
     func answer(_ question: Store.Question) {
         var reply: [String: Any] = [:]
         switch question {
-        case .status: reply["inputMonitoring"] = hasInputMonitoring
+        case .status:
+            reply["inputMonitoring"] = hasInputMonitoring
+            if let l = lastSwipe { reply["lastSpeed"] = Double(l.speed); reply["lastFast"] = l.fast }
         case .calibrate:
             calibrating = !overridden.contains(.fastSpeed)
             reply["calibrating"] = calibrating

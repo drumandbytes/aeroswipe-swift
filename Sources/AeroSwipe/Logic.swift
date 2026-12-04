@@ -102,10 +102,13 @@ struct Swipe {
     private var start: CGPoint?
     private var last: (x: CGFloat, t: TimeInterval)?
     private var speed: CGFloat = 0 // smoothed, signed
-    /// Highest smoothed speed since the fingers came down. Read it after a swipe fired: fast means this reached
-    /// `fastSpeed`, however early or late the swipe fired.
+    /// Highest smoothed speed since the fingers came down, kept until they all lift: the whole swipe, not just the
+    /// stretch before it fired.
     private(set) var peak: CGFloat = 0
+    /// The swipe's `peak`, on the one event where all fingers lift after it stepped at least once; nil otherwise.
+    private(set) var ended: CGFloat?
     private var fired = false
+    private var stepped = false
 
     init(fingers: Int = 3, travel: CGFloat = 0.12, flick: Bool = true, fastSpeed: CGFloat = 1.0, continuous: Bool = false) {
         self.fingers = fingers
@@ -128,17 +131,22 @@ struct Swipe {
     mutating func feed(_ pts: [CGPoint], at time: TimeInterval = 0) -> Int? {
         // Without `continuous`, a finger count that flickers mid-swipe (a thumb brushing the pad) must not fire a
         // second time: only all fingers lifting re-arms. Another count just restarts the travel measurement.
+        ended = nil
         guard pts.count == fingers else {
             start = nil
             last = nil
-            peak = 0
-            if pts.isEmpty { fired = false }
+            if pts.isEmpty {
+                if stepped { ended = peak }
+                fired = false
+                stepped = false
+                peak = 0
+            }
             return nil
         }
         let c = CGPoint(x: pts.map(\.x).reduce(0, +) / CGFloat(fingers),
                         y: pts.map(\.y).reduce(0, +) / CGFloat(fingers))
         defer { last = (c.x, time) }
-        guard let s = start else { start = c; speed = 0; peak = 0; return nil }
+        guard let s = start else { start = c; speed = 0; return nil }
         if let l = last, time > l.t { speed = 0.35 * speed + 0.65 * (c.x - l.x) / CGFloat(time - l.t); peak = max(peak, abs(speed)) }
         let dx = c.x - s.x, dy = c.y - s.y
         let isFlick = flick && abs(speed) >= fastSpeed && (speed > 0) == (dx > 0)
@@ -147,11 +155,35 @@ struct Swipe {
         if continuous {
             // the next step is measured from here, so a long swipe is one step per `travel`, not a burst
             start = c
-            peak = 0
         } else {
             fired = true
         }
+        stepped = true
         return dx > 0 ? 1 : -1
+    }
+}
+
+/// Holds the steps of a swipe while it is not yet fast, with `empty` set to `fast`: its speed is known only once all
+/// fingers lift. A swipe already past `fastSpeed` when it steps is fast whatever comes next, so it skips at once.
+struct FastSkip {
+    private var held: [Int] = []
+
+    /// The moves to make now for a step in `dir`; `peak` is the swipe's speed so far.
+    mutating func step(_ dir: Int, peak: CGFloat, fastSpeed: CGFloat) -> [(dir: Int, skip: Bool)] {
+        if peak >= fastSpeed {
+            held = []
+            return [(dir, true)]
+        }
+        held.append(dir)
+        return []
+    }
+
+    /// The moves to make once all fingers lift: one skip in the last direction if the swipe turned out fast, else
+    /// the held steps.
+    mutating func end(peak: CGFloat, fastSpeed: CGFloat) -> [(dir: Int, skip: Bool)] {
+        defer { held = [] }
+        guard let last = held.last else { return [] }
+        return peak >= fastSpeed ? [(last, true)] : held.map { ($0, false) }
     }
 }
 

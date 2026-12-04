@@ -29,8 +29,8 @@ AeroSwipe lives in the menu bar (the hand icon). The menu has only what you need
 
 | Tab | |
 | --- | - |
-| Gesture | Fingers (2 to 5). Distance: how far the fingers must move, as a share of the trackpad width (default 12%; smaller reacts sooner). Fast swipes need less distance: a fast swipe only has to cover half of it (on by default). What counts as fast: press "Set by swiping" and swipe the way you want a fast swipe to be; the window then tells you whether each swipe counted as fast. |
-| Workspaces | Keep swiping to go further (on by default): with the fingers still down, every further stretch of movement (the Distance setting) is another workspace, and moving back goes back; off, one swipe is one workspace. Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. |
+| Gesture | Fingers (2 to 5). Distance: how far the fingers must move, as a share of the trackpad width (default 12%; smaller reacts sooner). Fast swipes need less distance: a fast swipe only has to cover half of it (on by default). What counts as fast: a slider, or press "Set by swiping" and swipe the way you want a fast swipe to be (that swipe doesn't switch workspace). A swipe's speed is its peak from touch to lift, and the window shows it for each swipe. |
+| Workspaces | Keep swiping to go further (on by default): with the fingers still down, every further stretch of movement (the Distance setting) is another workspace, and moving back goes back; off, one swipe is one workspace. Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. With that last one, a swipe that isn't fast yet when it fires moves once your fingers lift, because only then is its top speed known. |
 | General | Launch at login. Show the menu bar icon. The Input Monitoring permission, with a button that resets it and relaunches. |
 | About | Version, help, source, and the Drumandbytes project page. |
 
@@ -41,7 +41,7 @@ Changes apply at once, with no restart. Opening AeroSwipe again (Finder, `open`,
 You can set the same things from a terminal or a script, whether the app is running or not:
 
 ```sh
-aeroswipe settings                 # show the stored settings
+aeroswipe settings                 # show the stored settings, and the last swipe's speed
 aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, continuous, invert, wrap, empty, enabled, icon, palmStill, palmMoved
 aeroswipe set travel 0.2
 aeroswipe set wrap true

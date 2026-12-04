@@ -15,6 +15,7 @@ final class SettingsModel: ObservableObject {
     @Published var calibrating = false { didSet { app.calibrating = calibrating } } // the next swipe sets what counts as fast
     @Published var confirmResetAll = false
     @Published var lastFast: Bool?
+    @Published var lastSpeed: Double?
     private unowned let app: App
 
     init(app: App) {
@@ -26,6 +27,7 @@ final class SettingsModel: ObservableObject {
                 refresh()
             }
             lastFast = n.userInfo?["fast"] as? Bool
+            lastSpeed = n.userInfo?["speed"] as? Double
         }
         refresh()
     }
@@ -173,9 +175,9 @@ struct SettingsView: View {
                 } label: { Text("") }
                 .disabled(model.locked.contains(.fastSpeed))
                 if model.calibrating {
-                    Text("Swipe the way you want a fast swipe to be.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Swipe the way you want a fast swipe to be, then lift your fingers. This swipe doesn't switch workspace.").font(.footnote).foregroundStyle(.secondary)
                 } else if let fast = model.lastFast {
-                    Text(fast ? "Your last swipe counted as fast." : "Your last swipe did not count as fast.")
+                    Text(String(format: "Your last swipe peaked at %.1f/s: ", model.lastSpeed ?? 0) + (fast ? "fast." : "not fast."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } footer: {
