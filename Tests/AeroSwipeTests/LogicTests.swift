@@ -326,3 +326,40 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(strict.feed(p(0.57), at: 0.04) == nil)
     }
 }
+
+@Suite struct PalmFilterTests {
+    private func touches(_ fingersX: CGFloat, palm: Bool = true, n: Int = 3) -> [(id: AnyHashable, at: CGPoint)] {
+        (0..<n).map { (id: AnyHashable($0), at: CGPoint(x: fingersX + CGFloat($0) * 0.05, y: 0.6)) }
+            + (palm ? [(id: AnyHashable("palm"), at: CGPoint(x: 0.1, y: 0.05))] : [])
+    }
+
+    @Test func aStillPalmIsDroppedOnceTheFingersMove() {
+        var f = PalmFilter()
+        #expect(f.filter(touches(0.4), fingers: 3).count == 4) // nothing has moved yet
+        #expect(f.filter(touches(0.5), fingers: 3).count == 3)
+        #expect(f.filter(touches(0.6), fingers: 3).count == 3)
+    }
+
+    @Test func thePalmStaysDroppedAfterTheFingersLift() {
+        var f = PalmFilter()
+        _ = f.filter(touches(0.4), fingers: 3)
+        _ = f.filter(touches(0.5), fingers: 3)
+        #expect(f.filter(touches(0, n: 0), fingers: 3).isEmpty) // lets the swipe re-arm
+        #expect(f.filter(touches(0.4), fingers: 3).count == 3)
+    }
+
+    @Test func fourMovingFingersStayFour() {
+        var f = PalmFilter()
+        _ = f.filter(touches(0.3, palm: false, n: 4), fingers: 3)
+        #expect(f.filter(touches(0.5, palm: false, n: 4), fingers: 3).count == 4)
+    }
+
+    @Test func swipesThroughAPalm() {
+        var f = PalmFilter(), s = Swipe()
+        var fired: [Int] = []
+        for x in stride(from: 0.3, through: 0.6, by: 0.05) {
+            if let d = s.feed(f.filter(touches(x), fingers: 3)) { fired.append(d) }
+        }
+        #expect(fired == [1])
+    }
+}
