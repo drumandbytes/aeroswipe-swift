@@ -22,6 +22,7 @@ final class App {
     var pending: DispatchWorkItem? // q
     var signals: [DispatchSourceSignal] = []
     var swipe = Swipe()
+    var palms = PalmFilter()
     var tap: CFMachPort?
     var settings = Settings()
     var overridden: Set<Settings.Key> { Set(options.overrides.keys) }
@@ -136,8 +137,9 @@ final class App {
                 }
                 let s = app.settings
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
-                    let pts = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
-                        .map(\.normalizedPosition)
+                    let touches = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
+                        .map { (id: AnyHashable($0.identity as! NSObject), at: $0.normalizedPosition) }
+                    let pts = app.palms.filter(touches, fingers: s.fingers)
                     app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed, continuous: s.continuous)
                     if let dir = app.swipe.feed(pts, at: ns.timestamp) {
                         let peak = app.swipe.peak
