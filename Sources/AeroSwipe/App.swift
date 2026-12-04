@@ -22,6 +22,7 @@ final class App {
     var pending: DispatchWorkItem? // q
     var signals: [DispatchSourceSignal] = []
     var swipe = Swipe()
+    var calibrating = false // main thread; the next swipe sets fastSpeed
     var palms = PalmFilter()
     var tap: CFMachPort?
     var settings = Settings()
@@ -114,12 +115,12 @@ final class App {
             if skip {
                 guard let ne = cache.nonEmpty, let cur = cache.focused else { log("can't tell which workspaces have windows"); return }
                 guard let to = Aerospace.target(all: Aerospace.names(list), nonEmpty: ne, current: cur, direction: dir, invert: s.invert, wrap: s.wrap) else { return }
-                if options.debug { log("swipe \(dir > 0 ? "right" : "left"): skip to \(to) from \(cur), with windows: [\(ne.joined(separator: " "))]") }
+                if options.debug { log("swipe \(dir > 0 ? "right" : "left")\(fast ? " (fast)" : ""): skip to \(to) from \(cur), with windows: [\(ne.joined(separator: " "))]") }
                 _ = run(["workspace", to])
                 return
             }
             let args = Aerospace.switchArgs(direction: dir, invert: s.invert, wrap: s.wrap)
-            if options.debug { log("swipe \(dir > 0 ? "right" : "left"): \(args.last ?? "") in [\(String(decoding: list, as: UTF8.self).replacingOccurrences(of: "\n", with: " "))]") }
+            if options.debug { log("swipe \(dir > 0 ? "right" : "left")\(fast ? " (fast)" : ""): \(args.last ?? "") in [\(String(decoding: list, as: UTF8.self).replacingOccurrences(of: "\n", with: " "))]") }
             _ = run(args, input: list)
         }
     }
@@ -143,9 +144,12 @@ final class App {
                     app.swipe.configure(fingers: s.fingers, travel: s.travel, flick: s.flick, fastSpeed: s.fastSpeed, continuous: s.continuous)
                     if let dir = app.swipe.feed(pts, at: ns.timestamp) {
                         let peak = app.swipe.peak
-                        let fast = peak >= s.fastSpeed
+                        let calibrated = app.calibrating
+                        if calibrated { app.calibrate(peak) }
+                        let fast = calibrated || peak >= s.fastSpeed
                         app.switchWorkspace(dir, s, fast: fast)
-                        NotificationCenter.default.post(name: App.didSwipe, object: nil, userInfo: ["speed": Double(peak), "fast": fast])
+                        NotificationCenter.default.post(name: App.didSwipe, object: nil,
+                                                        userInfo: ["speed": Double(peak), "fast": fast, "calibrated": calibrated])
                     }
                 }
                 return Unmanaged.passUnretained(event)
@@ -187,6 +191,27 @@ final class App {
         relaunch()
     }
 
+    func calibrate(_ peak: CGFloat) {
+        calibrating = false
+        settings.fastSpeed = Settings.calibrated(Double(peak))
+        Store.write(Settings.Key.fastSpeed.rawValue, settings.stored(.fastSpeed))
+        Store.announce()
+    }
+
+    /// Questions from the `aeroswipe` command line (see `Store.ask`).
+    func answer(_ question: Store.Question) {
+        var reply: [String: Any] = [:]
+        switch question {
+        case .status: reply["inputMonitoring"] = hasInputMonitoring
+        case .calibrate:
+            calibrating = !overridden.contains(.fastSpeed)
+            reply["calibrating"] = calibrating
+        case .cancel: calibrating = false
+        case .relaunch: relaunch()
+        }
+        DistributedNotificationCenter.default().postNotificationName(Store.answer, object: question.rawValue, userInfo: reply, deliverImmediately: true)
+    }
+
     func reloadSettings() {
         settings = Settings(read: Store.read, overrides: options.overrides)
         let want = settings.empty != .include
@@ -211,6 +236,9 @@ final class App {
         // `aeroswipe set` posts this; a plain `defaults write` doesn't, so the menu re-reads when it opens
         DistributedNotificationCenter.default().addObserver(forName: Store.changed, object: nil, queue: .main) { [self] _ in reloadSettings() }
         DistributedNotificationCenter.default().addObserver(forName: Store.showSettings, object: nil, queue: .main) { [self] _ in statusBar?.showSettings() }
+        DistributedNotificationCenter.default().addObserver(forName: Store.ask, object: nil, queue: .main) { [self] n in
+            if let q = (n.object as? String).flatMap(Store.Question.init) { answer(q) }
+        }
         // Monitors plugged in or out change which workspaces belong to the focused one; AeroSpace sends no event for that.
         CGDisplayRegisterReconfigurationCallback({ _, _, _ in app.q.async { app.cache.invalidate() } }, nil)
         subscribe()

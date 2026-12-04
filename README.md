@@ -48,8 +48,11 @@ aeroswipe set wrap true
 aeroswipe set empty fast           # include, skip or fast
 aeroswipe set fastSpeed 1.5        # what counts as fast, in trackpad widths per second (0.5 to 6, default 1)
 aeroswipe set palmStill 0.02       # a palm moves less than this while the fingers move palmMoved (default 0.01 and 0.05)
+aeroswipe calibrate                # the next swipe sets what counts as fast, like "Set by swiping"
 aeroswipe login on                 # launch at login (on, off, or just show)
-aeroswipe reset                    # back to the defaults
+aeroswipe permission               # Input Monitoring: granted or not (asks the running app)
+aeroswipe permission reset         # forget the grant and ask again, like "Reset Permission and Relaunch"
+aeroswipe reset                    # back to the defaults, like Settings → General → Reset All Settings
 ```
 
 A running AeroSwipe follows `aeroswipe set` at once. The settings are ordinary preferences, so `defaults read|write dev.drumandbytes.aeroswipe` works too (a running app picks up a `defaults write` the next time you open its menu or the window).
@@ -71,7 +74,7 @@ Flags go in the launch agent's arguments or wherever you start the program from;
 
 ## Permissions
 
-Input Monitoring: the program listens for trackpad gestures, which macOS gates behind Input Monitoring. The first run asks for it (System Settings → Privacy & Security → Input Monitoring). The menu (while it is missing) and the General tab show whether it is allowed. macOS applies a new grant to a fresh process only, so AeroSwipe restarts itself once you allow it. If it is listed but does nothing (a new or upgraded copy can keep a dead grant), use Reset Permission and Relaunch in Settings → General, or `tccutil reset ListenEvent dev.drumandbytes.aeroswipe`.
+Input Monitoring: the program listens for trackpad gestures, which macOS gates behind Input Monitoring. The first run asks for it (System Settings → Privacy & Security → Input Monitoring). The menu (while it is missing) and the General tab show whether it is allowed. macOS applies a new grant to a fresh process only, so AeroSwipe restarts itself once you allow it. If it is listed but does nothing (a new or upgraded copy can keep a dead grant), use Reset Permission and Relaunch in Settings → General, or `aeroswipe permission reset`.
 
 System Settings → Trackpad → More Gestures: macOS uses three-finger swipes for Mission Control and for switching full-screen apps. Set those to four fingers or turn them off, or both react to the same swipe.
 

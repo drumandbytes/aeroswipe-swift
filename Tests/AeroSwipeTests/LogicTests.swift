@@ -280,6 +280,19 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(Settings(read: { ["empty": "nope"][$0] }).empty == .include)
     }
 
+    @Test func calibrationSetsFastSpeedJustUnderTheSwipe() {
+        #expect(abs(Settings.calibrated(2.0) - 1.7) < 1e-9)
+        #expect(Settings.calibrated(0.1) == Settings.fastSpeedRange.lowerBound)
+        #expect(Settings.calibrated(50) == Settings.fastSpeedRange.upperBound)
+    }
+
+    @Test func calibrateAndPermissionCommandsParse() throws {
+        #expect(try Options.parse(["calibrate"]).command == .calibrate)
+        #expect(try Options.parse(["permission"]).command == .permission(reset: false))
+        #expect(try Options.parse(["permission", "reset"]).command == .permission(reset: true))
+        #expect(throws: Options.Invalid.self) { try Options.parse(["permission", "grant"]) }
+    }
+
     @Test func palmThresholds() throws {
         var s = Settings()
         #expect(s.palmStill == Settings.defaultPalmStill && s.palmMoved == Settings.defaultPalmMoved)

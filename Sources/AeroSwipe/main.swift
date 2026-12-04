@@ -8,6 +8,8 @@ let usage = """
                                           palmStill, palmMoved
            aeroswipe reset                forget all stored settings
            aeroswipe login [on|off]       launch at login: show or change
+           aeroswipe calibrate            the next swipe sets what counts as fast (fastSpeed)
+           aeroswipe permission [reset]   Input Monitoring: show, or forget it and ask again
     options (for this run; they win over the stored settings and grey out that control):
       --fingers N        fingers that make a swipe, 2 to 5 (default 3)
       --travel F         how far they must move, a share of the trackpad width, 0.04 to 0.4 (default 0.12)
@@ -32,6 +34,10 @@ if options.version {
     exit(0)
 }
 
+var silence: String {
+    Store.appIsRunning ? "the running AeroSwipe did not answer: an older version? Restart it" : "AeroSwipe is not running"
+}
+
 switch options.command {
 case .show:
     let s = Settings(read: Store.read)
@@ -52,9 +58,44 @@ case .login(let on):
     print("login = \(LoginItem.text)")
     exit(0)
 case .reset:
-    for key in Settings.Key.allCases { Store.write(key.rawValue, nil) }
-    Store.announce()
+    Store.resetAll()
     print("settings reset")
+    exit(0)
+case .permission(reset: false):
+    // only the app's own process knows its grant: the command line runs under the terminal's
+    guard let reply = Store.ask(.status) else { print("inputMonitoring = unknown (\(silence))"); exit(0) }
+    print("inputMonitoring = \(reply["inputMonitoring"] as? Bool == true ? "granted" : "not granted")")
+    exit(0)
+case .permission(reset: true):
+    let tcc = Process()
+    tcc.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+    tcc.arguments = ["reset", "ListenEvent", Store.id as String]
+    do { try tcc.run() } catch { log("can't run tccutil: \(error.localizedDescription)"); exit(1) }
+    tcc.waitUntilExit()
+    guard tcc.terminationStatus == 0 else { exit(1) }
+    // macOS applies a new grant to a fresh process only
+    if Store.appIsRunning {
+        DistributedNotificationCenter.default().postNotificationName(Store.ask, object: Store.Question.relaunch.rawValue, userInfo: nil, deliverImmediately: true)
+    }
+    print("permission reset; AeroSwipe asks for Input Monitoring again when it starts")
+    exit(0)
+case .calibrate:
+    guard let reply = Store.ask(.calibrate) else { log(silence); exit(1) }
+    guard reply["calibrating"] as? Bool == true else { log("fastSpeed is set by a flag for this run"); exit(1) }
+    signal(SIGINT, SIG_IGN)
+    let stop = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+    stop.setEventHandler { _ = Store.ask(.cancel, timeout: 0.5); exit(130) }
+    stop.resume()
+    print("Swipe the way you want a fast swipe to be (Ctrl-C to cancel)…")
+    let before = Settings(read: Store.read).fastSpeed
+    var done = false
+    let token = DistributedNotificationCenter.default().addObserver(forName: Store.changed, object: nil, queue: .main) { _ in done = true }
+    let end = Date().addingTimeInterval(60)
+    while !done, Date() < end { RunLoop.main.run(mode: .default, before: min(end, Date().addingTimeInterval(0.1))) }
+    DistributedNotificationCenter.default().removeObserver(token)
+    guard done else { _ = Store.ask(.cancel, timeout: 0.5); log("no swipe within a minute"); exit(1) }
+    let after = Settings(read: Store.read)
+    print("fastSpeed = \(after.text(.fastSpeed)) (was \(String(format: "%g", Double(before))))")
     exit(0)
 case .run:
     break

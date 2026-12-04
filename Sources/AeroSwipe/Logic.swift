@@ -9,6 +9,8 @@ struct Options: Equatable {
         case set(Settings.Key, String)
         case reset
         case login(Bool?) // nil = just show
+        case permission(reset: Bool)
+        case calibrate
     }
 
     var command = Command.run
@@ -53,6 +55,13 @@ struct Options: Equatable {
                 }
             case "settings": o.command = .show
             case "reset": o.command = .reset
+            case "calibrate": o.command = .calibrate
+            case "permission":
+                switch it.next() {
+                case nil: o.command = .permission(reset: false)
+                case "reset": o.command = .permission(reset: true)
+                default: throw Invalid(message: "permission takes nothing or reset")
+                }
             case "set":
                 guard let name = it.next(), let key = Settings.Key(rawValue: name) else {
                     throw Invalid(message: "set takes a key (\(Settings.Key.allCases.map(\.rawValue).joined(separator: ", "))) and a value")
