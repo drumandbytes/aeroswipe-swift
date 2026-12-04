@@ -139,7 +139,7 @@ final class App {
                     return Unmanaged.passUnretained(event)
                 }
                 let s = app.settings
-                if !s.enabled { app.fastSkip = FastSkip() } // or steps held when it was turned off fire on a later swipe
+                if !s.enabled { app.fastSkip = FastSkip() } // or a swipe cut off by turning it off skips on a later lift
                 if s.enabled, let ns = NSEvent(cgEvent: event) {
                     let touches = ns.allTouches().filter { !$0.isResting && $0.phase != .ended && $0.phase != .cancelled }
                         .map { (id: AnyHashable($0.identity as! NSObject), at: $0.normalizedPosition) }
@@ -190,16 +190,16 @@ final class App {
     func stepped(_ dir: Int, _ s: Settings) {
         if calibrating { return } // the calibrating swipe only measures
         guard s.empty == .fast else { return switchWorkspace(dir, s, skip: s.empty == .skip) }
-        for m in fastSkip.step(dir, peak: swipe.peak, fastSpeed: s.fastSpeed) { switchWorkspace(m.dir, s, skip: m.skip) }
+        switchWorkspace(dir, s, skip: fastSkip.step(dir, peak: swipe.peak, fastSpeed: s.fastSpeed))
     }
 
     func swipeEnded(_ peak: CGFloat, _ s: Settings) {
-        let held = fastSkip.end(peak: peak, fastSpeed: s.fastSpeed)
+        let late = fastSkip.end(peak: peak, fastSpeed: s.fastSpeed)
         let calibrated = calibrating
         if calibrated {
             calibrate(peak)
-        } else if s.empty == .fast {
-            for m in held { switchWorkspace(m.dir, s, skip: m.skip) }
+        } else if s.empty == .fast, let dir = late {
+            switchWorkspace(dir, s, skip: true)
         }
         let fast = calibrated || peak >= s.fastSpeed
         lastSwipe = (peak, fast)

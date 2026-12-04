@@ -30,7 +30,7 @@ AeroSwipe lives in the menu bar (the hand icon). The menu has only what you need
 | Tab | |
 | --- | - |
 | Gesture | Fingers (2 to 5). Distance: how far the fingers must move, as a share of the trackpad width (default 12%; smaller reacts sooner). Fast swipes need less distance: a fast swipe only has to cover half of it (on by default). What counts as fast: a slider, or press "Set by swiping" and swipe the way you want a fast swipe to be (that swipe doesn't switch workspace). A swipe's speed is its peak from touch to lift, and the window shows it for each swipe. |
-| Workspaces | Keep swiping to go further (on by default): with the fingers still down, every further stretch of movement (the Distance setting) is another workspace, and moving back goes back; off, one swipe is one workspace. Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. With that last one, a swipe that isn't fast yet when it fires moves once your fingers lift, because only then is its top speed known. |
+| Workspaces | Keep swiping to go further (on by default): with the fingers still down, every further stretch of movement (the Distance setting) is another workspace, and moving back goes back; off, one swipe is one workspace. Reverse direction: swipe right goes to the previous workspace instead of the next. Wrap around at the first and last workspace (off by default). Empty workspaces: include them (default), skip them, or skip them only on a fast swipe, so a slow swipe steps through every workspace and a fast one jumps to the next one with windows. With that last one, a swipe that is fast when it fires skips at once; a slower one steps right away, and if it speeds up before your fingers lift, it skips once more then. |
 | General | Launch at login. Show the menu bar icon. The Input Monitoring permission, with a button that resets it and relaunches. |
 | About | Version, help, source, and the Drumandbytes project page. |
 
@@ -112,7 +112,7 @@ AeroSwipe is ad-hoc signed and not notarized, which would need a paid Apple Deve
 ## Build from source
 
 ```sh
-swift build && swift test
+swift build && scripts/test.sh
 scripts/build-app.sh [version]   # build/AeroSwipe.app, ad-hoc signed
 ```
 
