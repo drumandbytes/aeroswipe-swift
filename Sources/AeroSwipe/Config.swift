@@ -158,7 +158,7 @@ enum Store {
     static let answer = Notification.Name("dev.drumandbytes.aeroswipe.answer")
 
     enum Question: String {
-        case status // answers inputMonitoring
+        case status // answers inputMonitoring, and lastSpeed and lastFast after a swipe
         case calibrate // the next swipe sets fastSpeed; answers calibrating, false when a flag locks it
         case cancel // stop calibrating
         case relaunch // after the permission was reset

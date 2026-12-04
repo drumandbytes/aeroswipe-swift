@@ -338,7 +338,28 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(s.feed(p(0.61), at: 0.5) == nil) // slows right down
         #expect(s.peak > 1.5) // still remembered until the fingers lift
         #expect(s.feed([], at: 0.6) == nil)
+        #expect(s.ended! > 1.5) // handed over on the lift
         #expect(s.peak == 0)
+        #expect(s.feed([], at: 0.7) == nil)
+        #expect(s.ended == nil) // once
+    }
+
+    @Test func peakCoversTheWholeSwipeNotJustUntilItFired() {
+        var s = Swipe(fingers: 3, travel: 0.1, flick: false, continuous: true)
+        let p = { (x: CGFloat) in [CGPoint](repeating: CGPoint(x: x, y: 0.5), count: 3) }
+        _ = s.feed(p(0.2), at: 0)
+        #expect(s.feed(p(0.31), at: 1) == 1) // slow: 0.1/s
+        _ = s.feed(p(0.61), at: 1.1) // speeds up after firing
+        _ = s.feed([], at: 1.2)
+        #expect(s.ended! > 1.5)
+    }
+
+    @Test func aSwipeThatNeverSteppedEndsWithoutASpeed() {
+        var s = Swipe()
+        _ = s.feed(pts(0.5), at: 0)
+        _ = s.feed(pts(0.52), at: 0.1)
+        _ = s.feed([], at: 0.2)
+        #expect(s.ended == nil)
     }
 
     @Test func oneFastSpeedDecidesTheShorterDistance() {
@@ -350,6 +371,31 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         var strict = Swipe(fingers: 3, travel: 0.12, flick: true, fastSpeed: 2.0)
         _ = strict.feed(p(0.5), at: 0)
         #expect(strict.feed(p(0.57), at: 0.04) == nil)
+    }
+}
+
+@Suite struct FastSkipTests {
+    private func moves(_ m: [(dir: Int, skip: Bool)]) -> [String] { m.map { "\($0.skip ? "skip" : "step")\($0.dir)" } }
+
+    @Test func aSlowSwipeStepsOnceTheFingersLift() {
+        var f = FastSkip()
+        #expect(f.step(1, peak: 0.5, fastSpeed: 1).isEmpty)
+        #expect(f.step(1, peak: 0.6, fastSpeed: 1).isEmpty)
+        #expect(moves(f.end(peak: 0.7, fastSpeed: 1)) == ["step1", "step1"])
+        #expect(f.end(peak: 0.7, fastSpeed: 1).isEmpty) // nothing left over
+    }
+
+    @Test func aSwipeThatSpeedsUpLaterSkipsOnceTheFingersLift() {
+        var f = FastSkip()
+        #expect(f.step(-1, peak: 0.5, fastSpeed: 1).isEmpty)
+        #expect(moves(f.end(peak: 1.4, fastSpeed: 1)) == ["skip-1"])
+    }
+
+    @Test func anAlreadyFastSwipeSkipsAtOnce() {
+        var f = FastSkip()
+        #expect(f.step(1, peak: 0.5, fastSpeed: 1).isEmpty)
+        #expect(moves(f.step(1, peak: 1.2, fastSpeed: 1)) == ["skip1"]) // the held slow step folds into the skip
+        #expect(f.end(peak: 1.2, fastSpeed: 1).isEmpty)
     }
 }
 
