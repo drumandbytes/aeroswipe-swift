@@ -12,22 +12,20 @@ final class SettingsModel: ObservableObject {
     @Published var loginError: String?
     @Published var confirmReset = false // in the model, not @State: that macro needs Xcode's SwiftUI plugin
     @Published var iconStyle = SystemIconStyle.current
-    @Published var calibrating = false // the next swipe sets what counts as fast
+    @Published var calibrating = false { didSet { app.calibrating = calibrating } } // the next swipe sets what counts as fast
+    @Published var confirmResetAll = false
     @Published var lastFast: Bool?
     private unowned let app: App
 
     init(app: App) {
         self.app = app
         NotificationCenter.default.addObserver(forName: App.didSwipe, object: nil, queue: .main) { [weak self] n in
-            guard let self, let v = n.userInfo?["speed"] as? Double else { return }
-            if calibrating {
-                // a little under the calibrating swipe, so the same swipe counts as fast next time
+            guard let self else { return }
+            if n.userInfo?["calibrated"] as? Bool == true {
                 calibrating = false
-                update(.fastSpeed) { $0.fastSpeed = min(max(CGFloat(v * 0.85), Settings.fastSpeedRange.lowerBound), Settings.fastSpeedRange.upperBound) }
-                lastFast = true
-            } else {
-                lastFast = n.userInfo?["fast"] as? Bool
+                refresh()
             }
+            lastFast = n.userInfo?["fast"] as? Bool
         }
         refresh()
     }
@@ -51,6 +49,12 @@ final class SettingsModel: ObservableObject {
     func setLogin(_ on: Bool) {
         do { try LoginItem.set(on); loginError = nil } catch { loginError = error.localizedDescription }
         loginStatus = LoginItem.status
+    }
+
+    func resetAll() {
+        Store.resetAll()
+        app.reloadSettings()
+        refresh()
     }
 
     var locked: Set<Settings.Key> { app.overridden }
@@ -98,6 +102,11 @@ struct SettingsView: View {
         .frame(width: 460, height: 440)
         .environment(\.systemIconStyle, model.iconStyle)
         .windowGlass()
+        .confirmationDialog("Reset all settings?", isPresented: $model.confirmResetAll) {
+            Button("Reset All Settings", role: .destructive) { model.resetAll() }
+        } message: {
+            Text("Every setting goes back to its default. Launch at login and the permission stay as they are.")
+        }
         .confirmationDialog("Reset the Input Monitoring permission?", isPresented: $model.confirmReset) {
             Button("Reset and Relaunch", role: .destructive) { model.resetPermission() }
         } message: {
@@ -145,12 +154,23 @@ struct SettingsView: View {
                     .disabled(model.locked.contains(.flick))
                 LabeledContent {
                     HStack {
+                        Slider(value: share(.fastSpeed, \.fastSpeed),
+                               in: Double(Settings.fastSpeedRange.lowerBound)...Double(Settings.fastSpeedRange.upperBound))
+                            .frame(width: 140)
+                        Text(String(format: "%.1f/s", Double(model.settings.fastSpeed)))
+                            .monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
+                    }
+                } label: { Tile("What counts as fast", "gauge.with.dots.needle.67percent", .red) }
+                .disabled(model.locked.contains(.fastSpeed))
+                .help("Trackpad widths per second. A swipe at least this fast needs less distance and can skip empty workspaces.")
+                LabeledContent {
+                    HStack {
                         if model.settings.fastSpeed != Settings.defaultFastSpeed {
                             Button("Reset") { model.update(.fastSpeed) { $0.fastSpeed = Settings.defaultFastSpeed } }
                         }
                         Button(model.calibrating ? "Swipe now…" : "Set by swiping") { model.calibrating.toggle() }
                     }
-                } label: { Tile("What counts as fast", "gauge.with.dots.needle.67percent", .red) }
+                } label: { Text("") }
                 .disabled(model.locked.contains(.fastSpeed))
                 if model.calibrating {
                     Text("Swipe the way you want a fast swipe to be.").font(.footnote).foregroundStyle(.secondary)
@@ -216,6 +236,10 @@ struct SettingsView: View {
                     .disabled(model.locked.contains(.icon))
             } footer: {
                 if !model.settings.icon { Text("Open AeroSwipe again to bring this window back.") }
+            }
+
+            Section {
+                Button { model.confirmResetAll = true } label: { Label("Reset All Settings…", systemImage: "arrow.counterclockwise") }
             }
 
             Section {

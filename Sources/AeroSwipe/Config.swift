@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import ServiceManagement
@@ -44,6 +45,11 @@ struct Settings: Equatable {
     static let defaultPalmMoved: CGFloat = 0.05
     var palmStill = Settings.defaultPalmStill
     var palmMoved = Settings.defaultPalmMoved
+
+    /// A little under the calibrating swipe's peak speed, so the same swipe counts as fast next time.
+    static func calibrated(_ peak: Double) -> CGFloat {
+        min(max(CGFloat(peak * 0.85), fastSpeedRange.lowerBound), fastSpeedRange.upperBound)
+    }
 
     init() {}
 
@@ -148,12 +154,43 @@ enum Store {
     static let id = "dev.drumandbytes.aeroswipe" as CFString
     static let changed = Notification.Name("dev.drumandbytes.aeroswipe.settings-changed")
     static let showSettings = Notification.Name("dev.drumandbytes.aeroswipe.show-settings")
+    static let ask = Notification.Name("dev.drumandbytes.aeroswipe.ask")
+    static let answer = Notification.Name("dev.drumandbytes.aeroswipe.answer")
+
+    enum Question: String {
+        case status // answers inputMonitoring
+        case calibrate // the next swipe sets fastSpeed; answers calibrating, false when a flag locks it
+        case cancel // stop calibrating
+        case relaunch // after the permission was reset
+    }
 
     static func read(_ key: String) -> Any? { CFPreferencesCopyAppValue(key as CFString, id) }
 
     static func write(_ key: String, _ value: Any?) {
         CFPreferencesSetAppValue(key as CFString, value as CFPropertyList?, id)
         CFPreferencesAppSynchronize(id)
+    }
+
+    static func resetAll() {
+        for key in Settings.Key.allCases { write(key.rawValue, nil) }
+        announce()
+    }
+
+    static var appIsRunning: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: id as String).contains { $0.processIdentifier != getpid() }
+    }
+
+    /// Asks the running AeroSwipe and waits for its answer. Nil when none runs or it doesn't answer in time.
+    static func ask(_ question: Question, timeout: TimeInterval = 2) -> [AnyHashable: Any]? {
+        guard appIsRunning else { return nil }
+        var reply: [AnyHashable: Any]?
+        let center = DistributedNotificationCenter.default()
+        let token = center.addObserver(forName: answer, object: question.rawValue, queue: .main) { reply = $0.userInfo ?? [:] }
+        defer { center.removeObserver(token) }
+        center.postNotificationName(ask, object: question.rawValue, userInfo: nil, deliverImmediately: true)
+        let end = Date().addingTimeInterval(timeout)
+        while reply == nil, Date() < end { RunLoop.main.run(mode: .default, before: min(end, Date().addingTimeInterval(0.1))) }
+        return reply
     }
 
     /// Tells a running AeroSwipe to re-read, so `aeroswipe set` takes effect at once.
