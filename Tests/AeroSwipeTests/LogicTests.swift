@@ -375,27 +375,33 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
 }
 
 @Suite struct FastSkipTests {
-    private func moves(_ m: [(dir: Int, skip: Bool)]) -> [String] { m.map { "\($0.skip ? "skip" : "step")\($0.dir)" } }
-
-    @Test func aSlowSwipeStepsOnceTheFingersLift() {
+    @Test func aSlowSwipeStepsLiveAndNothingHappensOnLift() {
         var f = FastSkip()
-        #expect(f.step(1, peak: 0.5, fastSpeed: 1).isEmpty)
-        #expect(f.step(1, peak: 0.6, fastSpeed: 1).isEmpty)
-        #expect(moves(f.end(peak: 0.7, fastSpeed: 1)) == ["step1", "step1"])
-        #expect(f.end(peak: 0.7, fastSpeed: 1).isEmpty) // nothing left over
+        let r1 = f.step(1, peak: 0.5, fastSpeed: 1)
+        #expect(!r1)
+        let r2 = f.step(1, peak: 0.6, fastSpeed: 1)
+        #expect(!r2)
+        let r3 = f.end(peak: 0.7, fastSpeed: 1)
+        #expect(r3 == nil)
     }
 
-    @Test func aSwipeThatSpeedsUpLaterSkipsOnceTheFingersLift() {
+    @Test func aSwipeThatSpeedsUpAfterItsStepSkipsOnLift() {
         var f = FastSkip()
-        #expect(f.step(-1, peak: 0.5, fastSpeed: 1).isEmpty)
-        #expect(moves(f.end(peak: 1.4, fastSpeed: 1)) == ["skip-1"])
+        let r4 = f.step(-1, peak: 0.5, fastSpeed: 1)
+        #expect(!r4)
+        let r5 = f.end(peak: 1.4, fastSpeed: 1)
+        #expect(r5 == -1)
+        #expect(f.end(peak: 1.4, fastSpeed: 1) == nil) // once
     }
 
-    @Test func anAlreadyFastSwipeSkipsAtOnce() {
+    @Test func anAlreadyFastSwipeSkipsAtOnceAndNotAgainOnLift() {
         var f = FastSkip()
-        #expect(f.step(1, peak: 0.5, fastSpeed: 1).isEmpty)
-        #expect(moves(f.step(1, peak: 1.2, fastSpeed: 1)) == ["skip1"]) // the held slow step folds into the skip
-        #expect(f.end(peak: 1.2, fastSpeed: 1).isEmpty)
+        let r6 = f.step(1, peak: 0.5, fastSpeed: 1)
+        #expect(!r6)
+        let r7 = f.step(1, peak: 1.2, fastSpeed: 1)
+        #expect(r7)
+        let r8 = f.end(peak: 1.2, fastSpeed: 1)
+        #expect(r8 == nil)
     }
 }
 

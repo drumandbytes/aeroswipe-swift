@@ -163,27 +163,24 @@ struct Swipe {
     }
 }
 
-/// Holds the steps of a swipe while it is not yet fast, with `empty` set to `fast`: its speed is known only once all
-/// fingers lift. A swipe already past `fastSpeed` when it steps is fast whatever comes next, so it skips at once.
+/// With `empty` set to `fast`: a swipe already past `fastSpeed` when it steps skips at once. A slower one steps
+/// live, and if it turns fast before the fingers lift, it skips once more in its last direction then.
 struct FastSkip {
-    private var held: [Int] = []
+    private var last: Int?
+    private var skipped = false
 
-    /// The moves to make now for a step in `dir`; `peak` is the swipe's speed so far.
-    mutating func step(_ dir: Int, peak: CGFloat, fastSpeed: CGFloat) -> [(dir: Int, skip: Bool)] {
-        if peak >= fastSpeed {
-            held = []
-            return [(dir, true)]
-        }
-        held.append(dir)
-        return []
+    /// Whether a step in `dir` skips empty workspaces; `peak` is the swipe's speed so far.
+    mutating func step(_ dir: Int, peak: CGFloat, fastSpeed: CGFloat) -> Bool {
+        last = dir
+        if peak >= fastSpeed { skipped = true }
+        return peak >= fastSpeed
     }
 
-    /// The moves to make once all fingers lift: one skip in the last direction if the swipe turned out fast, else
-    /// the held steps.
-    mutating func end(peak: CGFloat, fastSpeed: CGFloat) -> [(dir: Int, skip: Bool)] {
-        defer { held = [] }
-        guard let last = held.last else { return [] }
-        return peak >= fastSpeed ? [(last, true)] : held.map { ($0, false) }
+    /// The skip to make once all fingers lift, if the swipe turned fast after its last step.
+    mutating func end(peak: CGFloat, fastSpeed: CGFloat) -> Int? {
+        defer { last = nil; skipped = false }
+        guard let last, !skipped, peak >= fastSpeed else { return nil }
+        return last
     }
 }
 
