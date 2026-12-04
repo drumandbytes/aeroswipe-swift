@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/drumandbytes/aeroswipe-swift/compare/v0.3.0...v0.4.0) (2026-12-04)
+
+
+### Features
+
+* give the command line and the settings window the same controls ([5bdef44](https://github.com/drumandbytes/aeroswipe-swift/commit/5bdef44a4cacb14919c28a6d1f26ea5cd2dd7079))
+* judge a swipe's speed over the whole swipe ([ce2d019](https://github.com/drumandbytes/aeroswipe-swift/commit/ce2d01985b80a1661def8d6cbdf24454a17f614e))
+* make the palm thresholds adjustable ([7160d4e](https://github.com/drumandbytes/aeroswipe-swift/commit/7160d4ea44194fc303e58b926ce9b59ff9685e6c))
+* step slow swipes live with empty=fast ([7250fc3](https://github.com/drumandbytes/aeroswipe-swift/commit/7250fc3d65523f451977c7ca560b3da1e76ec069))
+
+
+### Bug Fixes
+
+* ignore resting palms ([322ab80](https://github.com/drumandbytes/aeroswipe-swift/commit/322ab80b81eeb1f1d753a8ccfb897228e9e24ba6))
+
 ## [0.3.0](https://github.com/drumandbytes/aeroswipe-swift/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 
