@@ -147,16 +147,16 @@ struct Swipe {
 }
 
 /// Drops palms resting on the trackpad, which macOS rarely flags as `isResting`. Only when there are more touches
-/// than `fingers`: a touch that stays put while another moves `moved` from where it landed counts as a palm until it
-/// lifts. A real four-finger swipe moves every finger, so it still counts as four.
+/// than `fingers`: a touch that moves less than `still` while another moves `moved` from where it landed counts as a
+/// palm until it lifts. A real four-finger swipe moves every finger, so it still counts as four.
 struct PalmFilter {
-    static let still: CGFloat = 0.01
-    static let moved: CGFloat = 0.05
-
     private var origins: [AnyHashable: CGPoint] = [:]
     private var palms: Set<AnyHashable> = []
 
-    mutating func filter(_ touches: [(id: AnyHashable, at: CGPoint)], fingers: Int) -> [CGPoint] {
+    mutating func filter(_ touches: [(id: AnyHashable, at: CGPoint)], fingers: Int,
+                         still: CGFloat = Settings.defaultPalmStill, moved: CGFloat = Settings.defaultPalmMoved) -> [CGPoint] {
+        // a `still` above `moved` would count the moving fingers as palms too
+        let still = min(still, moved)
         let ids = Set(touches.map(\.id))
         origins = origins.filter { ids.contains($0.key) }
         palms.formIntersection(ids)
@@ -166,8 +166,8 @@ struct PalmFilter {
             return hypot(t.at.x - o.x, t.at.y - o.y)
         }
         let live = touches.filter { !palms.contains($0.id) }
-        if live.count > fingers, live.contains(where: { distance($0) >= Self.moved }) {
-            for t in live where distance(t) < Self.still { palms.insert(t.id) }
+        if live.count > fingers, live.contains(where: { distance($0) >= moved }) {
+            for t in live where distance(t) < still { palms.insert(t.id) }
         }
         return touches.filter { !palms.contains($0.id) }.map(\.at)
     }

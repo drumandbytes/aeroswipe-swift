@@ -68,6 +68,24 @@ struct SettingsView: View {
         Binding(get: { Double(model.settings.travel) }, set: { v in model.update(.travel) { $0.travel = CGFloat(v) } })
     }
 
+    private func share(_ key: Settings.Key, _ path: WritableKeyPath<Settings, CGFloat>) -> Binding<Double> {
+        Binding(get: { Double(model.settings[keyPath: path]) }, set: { v in model.update(key) { $0[keyPath: path] = CGFloat(v) } })
+    }
+
+    private func percentSlider(_ title: String, _ icon: String, _ color: Color, _ key: Settings.Key,
+                               _ path: WritableKeyPath<Settings, CGFloat>, _ range: ClosedRange<CGFloat>, help: String) -> some View {
+        LabeledContent {
+            HStack {
+                Slider(value: share(key, path), in: Double(range.lowerBound)...Double(range.upperBound))
+                    .frame(width: 140)
+                Text(String(format: "%.1f%%", Double(model.settings[keyPath: path]) * 100))
+                    .monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
+            }
+        } label: { Tile(title, icon, color) }
+        .disabled(model.locked.contains(key))
+        .help(help)
+    }
+
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
 
     var body: some View {
@@ -142,6 +160,16 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text("macOS also uses three- and four-finger swipes (System Settings → Trackpad → More Gestures). Turn those off or move them, or both react.")
+            }
+            Section {
+                percentSlider("Palm may drift", "hand.raised", .brown, .palmStill, \.palmStill, Settings.palmStillRange,
+                              help: "An extra touch that moves less than this counts as a resting palm. Raise it if your palm still stops swipes.")
+                percentSlider("Fingers must move", "hand.point.up.left", .cyan, .palmMoved, \.palmMoved, Settings.palmMovedRange,
+                              help: "How far the other fingers move before a still touch counts as a palm. Raise it if a slow finger gets dropped.")
+            } header: {
+                Text("Palms")
+            } footer: {
+                Text("With more touches than fingers, a touch that stays put while the others move is ignored until it lifts.")
             }
         }
         .formStyle(.grouped)

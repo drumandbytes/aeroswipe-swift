@@ -280,6 +280,19 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         #expect(Settings(read: { ["empty": "nope"][$0] }).empty == .include)
     }
 
+    @Test func palmThresholds() throws {
+        var s = Settings()
+        #expect(s.palmStill == Settings.defaultPalmStill && s.palmMoved == Settings.defaultPalmMoved)
+        try s.apply(.palmStill, "0.02")
+        try s.apply(.palmMoved, "0.1")
+        #expect(s.text(.palmStill) == "0.02" && s.text(.palmMoved) == "0.1")
+        #expect(throws: Settings.Invalid.self) { try s.apply(.palmStill, "0.5") }
+        #expect(throws: Settings.Invalid.self) { try s.apply(.palmMoved, "x") }
+        let r = Settings(read: { ["palmStill": 9.0, "palmMoved": "0.08"][$0] })
+        #expect(r.palmStill == Settings.palmStillRange.upperBound && abs(r.palmMoved - 0.08) < 1e-9)
+        #expect(try Options.parse(["--palmStill=0.03"]).overrides == [.palmStill: "0.03"])
+    }
+
     @Test func flagsParse() throws {
         let o = try Options.parse(["--empty=skip", "--fastSpeed=3"])
         #expect(o.overrides == [.empty: "skip", .fastSpeed: "3"])
@@ -352,6 +365,24 @@ private func pts(_ x: CGFloat, _ y: CGFloat = 0.5, n: Int = 3) -> [CGPoint] {
         var f = PalmFilter()
         _ = f.filter(touches(0.3, palm: false, n: 4), fingers: 3)
         #expect(f.filter(touches(0.5, palm: false, n: 4), fingers: 3).count == 4)
+    }
+
+    @Test func aDriftingPalmNeedsAHigherStillThreshold() {
+        func drifting(_ x: CGFloat, palmX: CGFloat) -> [(id: AnyHashable, at: CGPoint)] {
+            touches(x, palm: false) + [(id: AnyHashable("palm"), at: CGPoint(x: palmX, y: 0.05))]
+        }
+        var strict = PalmFilter()
+        _ = strict.filter(drifting(0.4, palmX: 0.1), fingers: 3)
+        #expect(strict.filter(drifting(0.5, palmX: 0.12), fingers: 3).count == 4)
+        var loose = PalmFilter()
+        _ = loose.filter(drifting(0.4, palmX: 0.1), fingers: 3, still: 0.03, moved: 0.05)
+        #expect(loose.filter(drifting(0.5, palmX: 0.12), fingers: 3, still: 0.03, moved: 0.05).count == 3)
+    }
+
+    @Test func aStillAboveMovedDoesNotDropMovingFingers() {
+        var f = PalmFilter()
+        _ = f.filter(touches(0.4), fingers: 3, still: 0.2, moved: 0.05)
+        #expect(f.filter(touches(0.5), fingers: 3, still: 0.2, moved: 0.05).count == 3)
     }
 
     @Test func swipesThroughAPalm() {

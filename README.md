@@ -42,11 +42,12 @@ You can set the same things from a terminal or a script, whether the app is runn
 
 ```sh
 aeroswipe settings                 # show the stored settings
-aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, continuous, invert, wrap, empty, enabled, icon
+aeroswipe set fingers 4            # fingers, travel, flick, fastSpeed, continuous, invert, wrap, empty, enabled, icon, palmStill, palmMoved
 aeroswipe set travel 0.2
 aeroswipe set wrap true
 aeroswipe set empty fast           # include, skip or fast
 aeroswipe set fastSpeed 1.5        # what counts as fast, in trackpad widths per second (0.5 to 6, default 1)
+aeroswipe set palmStill 0.02       # a palm moves less than this while the fingers move palmMoved (default 0.01 and 0.05)
 aeroswipe login on                 # launch at login (on, off, or just show)
 aeroswipe reset                    # back to the defaults
 ```
@@ -97,6 +98,7 @@ The gesture logic, option parsing and cache rules have unit tests. Reading the t
 | It goes the wrong way | Settings → "Swipe right goes to the previous workspace" (or `aeroswipe set invert true`). |
 | Jumps over several workspaces at once | Run with `--debug` and open an issue with the log. With "Keep swiping to go further" off, one swipe fires once, until all fingers lift; with it on, you get one workspace per Distance of movement, so a smaller Distance goes faster. |
 | Too twitchy or too stiff | Settings → Gesture → Distance (or `aeroswipe set travel 0.2` for more movement, `0.08` for less), or turn "Fast swipes need less distance" off. |
+| A palm on the trackpad stops swipes, or a swipe misses a finger | Settings → Gesture → Palms. Raise "Palm may drift" if your palm moves a little; raise "Fingers must move" if a slow finger gets dropped. Same as `aeroswipe set palmStill 0.02` / `palmMoved 0.08`. |
 | It switches the wrong monitor's workspaces | The focused monitor is the one with the mouse pointer or the focused window. Check `aerospace list-workspaces --monitor focused`. |
 | `aerospace` is not found | `--aerospace /path/to/aerospace`. |
 
