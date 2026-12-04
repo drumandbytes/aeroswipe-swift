@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/drumandbytes/aeroswipe-swift/compare/v0.4.0...v0.4.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* let what counts as fast go up to 15 widths per second ([004b642](https://github.com/drumandbytes/aeroswipe-swift/commit/004b64228ffb61790b6ed61692c4942f369928d5))
+* make 6 widths per second the default for what counts as fast ([2a924f0](https://github.com/drumandbytes/aeroswipe-swift/commit/2a924f06fdac1b5c905eb39c5462d830d0fcf0ed))
+
 ## [0.4.0](https://github.com/drumandbytes/aeroswipe-swift/compare/v0.3.0...v0.4.0) (2026-12-04)
 
 
